@@ -262,7 +262,7 @@ def _core_default_server_config() -> dict:
         'llm': {
             'base_url': (os.getenv('OLLAMA_URL') or 'http://ollama:11434'),
             'model':    (os.getenv('LLM_MODEL') or 'gemma4:26b'),
-            'timeout':  120,
+            'timeout':  300,
         },
         'rag': {
             'top_k':              5,
@@ -369,7 +369,7 @@ _server_config = {
     "llm": {
         "base_url": (os.getenv("OLLAMA_URL") or "http://ollama:11434"),
         "model":    (os.getenv("LLM_MODEL") or "gemma4:26b"),
-        "timeout":  120,
+        "timeout":  300,
     },
     "rag": {
         "top_k":             5,
