@@ -16,4 +16,4 @@ central_server:
   url: "https://monitoring-server.example.com:9090"  # Change to your central server URL
   ssl_verify: false              # Set to true (or a CA cert path) in production
   # The enrolment token is passed to `axara-agent install` (--enrol-token-file); it is never stored here.
-# The ticketing tool (Jira, or ServiceNow in Enterprise) is chosen per application on the server.
+# The ticketing tool is chosen per application on the server.
