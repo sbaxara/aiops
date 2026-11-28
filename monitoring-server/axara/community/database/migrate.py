@@ -21,9 +21,14 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 
+import axara.community
+
 logger = logging.getLogger(__name__)
 
-MIGRATIONS = Path(__file__).resolve().parent / "migrations"
+# Located from the package's __init__.py, which stays a plain source file in every build. This
+# module's own __file__ is not usable: in a compiled image (Nuitka) it is reported below the
+# compiled package, e.g. /app/axara/community/axara/community/database/migrate.py.
+MIGRATIONS = Path(axara.community.__file__).resolve().parent / "database" / "migrations"
 CORE_VERSIONS = MIGRATIONS / "versions"
 
 # Revisions of the pre-v3.2 migration chain (removed at the v3.2 baseline).
