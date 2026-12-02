@@ -76,15 +76,17 @@ def call_chat(
         "options": options,
     }
     try:
-        logger.info(f"LLM payload: {payload}")
-        #print(f"LLM payload: {payload}")
+        # Prompts and replies carry incident data and protected prompt text: never log them.
+        # Only the size of the exchange is logged, at debug level.
+        logger.debug("LLM call: model=%s, %d message(s), %d characters",
+                     model, len(messages), sum(len(str(m.get("content", ""))) for m in messages))
         resp = requests.post(url, json=payload, timeout=request_timeout, verify=_tls_verify(ollama_url))
         resp.raise_for_status()
         data = resp.json()
-        #print(f"LLM response: [{data}]")
-        logger.info(f"LLM response: [{data}]")
         # /api/chat returns {"message": {"role": "...", "content": "..."}}
-        return (data.get("message", {}) or {}).get("content", "") or ""
+        content = (data.get("message", {}) or {}).get("content", "") or ""
+        logger.debug("LLM reply: %d characters", len(content))
+        return content
     except requests.exceptions.Timeout:
         logger.error("LLM request timed out")
         raise Exception(f"LLM inference timed out after {request_timeout}s")

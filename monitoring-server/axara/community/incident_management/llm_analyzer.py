@@ -104,8 +104,6 @@ class LLMAnalyzer:
                 ],
             )
             logger.info(f"Analyzing incident {incident.get('id')} with LLM (chat/json)...")
-            #logger.info(f"Analysis prompt system message: [{system_msg}]")
-            #logger.info(f"Analysis prompt user message: [{user_msg}]")
 
             raw_text = self._call_chat_gated(req)
             analysis = self._parse_chat_response(
