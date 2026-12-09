@@ -27,7 +27,7 @@ No other third-party source code is copied into this repository.
 | `python:3.14-slim` | Python (PSF) on Debian | PSF-2.0; Debian packages under their own licences |
 | `postgres:19` | PostgreSQL | PostgreSQL Licence |
 | `chromadb/chroma:1.5.9` | Chroma | Apache-2.0 |
-| `ollama/ollama:0.40.16` | Ollama | MIT |
+| `ollama/ollama:0.40.21` | Ollama | MIT |
 | `node:26-alpine` (dashboard build stage only) | Node.js on Alpine | MIT; Alpine packages under their own licences |
 | `nginx:stable-alpine` | nginx | BSD-2-Clause |
 

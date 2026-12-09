@@ -40,7 +40,7 @@ services:
 
   # Ollama for Local LLM (Gemma 4:26B)
   ollama:
-    image: ollama/ollama:0.40.16
+    image: ollama/ollama:0.40.21
     pull_policy: if_not_present
     container_name: monitoring-ollama
     environment:
@@ -62,7 +62,7 @@ services:
 
   # Initialize Ollama with Gemma 4:26B
   ollama-init:
-    image: ollama/ollama:0.40.16
+    image: ollama/ollama:0.40.21
     pull_policy: if_not_present
     container_name: monitoring-ollama-init
     depends_on:
