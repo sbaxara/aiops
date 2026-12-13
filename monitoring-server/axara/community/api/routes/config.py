@@ -664,7 +664,7 @@ def _monitor_to_dict(m: MonitorConfig, reveal: bool = False) -> Dict:
         "subtype":              m.subtype,
         "enabled":              m.enabled,
         "check_interval_seconds": m.check_interval_seconds,
-        "threshold_config":     m.threshold_config,
+        "threshold_config":     m.threshold_config or {},     # never null: monitors read it as a dict
         "consecutive_failures": m.consecutive_failures,
         "severity":             m.severity,
         "config":               _cfg,
