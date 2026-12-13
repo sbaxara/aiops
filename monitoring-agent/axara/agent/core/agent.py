@@ -184,10 +184,10 @@ class MonitoringAgent:
                 'timeout': 30
             },
             'logging': {
+                # Informational: the agent writes logs/agent-YYYY-MM-DD.log and keeps the days
+                # the server sets (agent_settings.log_retention_days in monitors.yaml).
                 'level': 'INFO',
-                'file': 'logs/agent.log',
-                'max_size_mb': 100,
-                'backup_count': 5
+                'file': 'logs/agent-YYYY-MM-DD.log',
             }
         }
         
@@ -359,7 +359,9 @@ class MonitoringAgent:
         monitors_file = self.config_dir / "monitors.yaml"
         if monitors_file.exists():
             with open(monitors_file, 'r') as f:
-                monitors_data = yaml.safe_load(f)
+                monitors_data = yaml.safe_load(f) or {}
+            from axara.agent.core import agent_settings
+            agent_settings.apply(monitors_data.get('agent_settings'))
             self.collector.load_monitor_configs(
                 monitors_data.get('monitors', []),
                 monitors_file=monitors_file   # ← enables hot-reload
@@ -547,9 +549,10 @@ class MonitoringAgent:
 
 
 def main():
-    """Run the agent in the foreground (console + rotating file logging)."""
-    # Configure logging — console + rotating file
-    from logging.handlers import RotatingFileHandler
+    """Run the agent in the foreground (console + one log file per day)."""
+    # Configure logging — console + logs/agent-YYYY-MM-DD.log, kept for the number of days
+    # the server sets (agent_settings.log_retention_days in monitors.yaml).
+    from axara.agent.core import agent_settings
 
     log_dir = Path("logs")
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -559,12 +562,7 @@ def main():
     stream_handler = logging.StreamHandler()
     stream_handler.setFormatter(fmt)
 
-    file_handler = RotatingFileHandler(
-        filename=log_dir / "agent.log",
-        maxBytes=10 * 1024 * 1024,   # 10 MB per file
-        backupCount=5,               # keep 5 rotated files (50 MB total)
-        encoding="utf-8",
-    )
+    file_handler = agent_settings.log_handler(log_dir)
     file_handler.setFormatter(fmt)
 
     root_logger = logging.getLogger()

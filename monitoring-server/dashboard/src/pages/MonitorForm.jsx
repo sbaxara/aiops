@@ -642,6 +642,18 @@ function MonitorEditor() {
     enabled:  isEdit,
   });
 
+  // New monitors start with the incident settings' Consecutive Failures value.
+  const { data: serverConfig } = useQuery({
+    queryKey: ['server-config'],
+    queryFn:  () => api.get('/config/server').then(r => r.data),
+    enabled:  !isEdit,
+  });
+  useEffect(() => {
+    const n = Number(serverConfig?.incident?.consecutive_failures);
+    if (isEdit || !Number.isFinite(n) || n < 1) return;
+    setForm(f => ({ ...f, consecutive_failures: n }));
+  }, [isEdit, serverConfig]);
+
   // Populate form once existing monitor data loads.
   // useEffect is used instead of onSuccess because onSuccess was removed in
   // React Query v5 — relying on it silently did nothing, so the form always

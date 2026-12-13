@@ -126,6 +126,33 @@ def cmd_run_script(argv):
     runpy.run_path(script, run_name="__main__")
 
 
+def browser_driver_problem():
+    """Check that Playwright's bundled Node.js starts on this host.
+
+    Browser monitors run through it. On Linux it needs glibc 2.28+ and libatomic.so.1, which
+    minimal installs often lack.
+
+    Returns:
+        None when it starts, else a message saying what to do.
+    """
+    try:
+        from playwright._impl._driver import compute_driver_executable
+        node = compute_driver_executable()[0]
+        r = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=30)
+    except Exception as e:
+        return f"Node.js runtime not usable: {e}"
+    if r.returncode == 0:
+        return None
+    detail = (r.stderr or r.stdout or "").strip().splitlines()
+    detail = detail[-1] if detail else f"exit code {r.returncode}"
+    hint = ""
+    if "libatomic" in detail:
+        hint = " - install libatomic (Debian/Ubuntu: apt install libatomic1; RHEL: dnf install libatomic)"
+    elif "GLIBC" in detail:
+        hint = " - browser monitors need glibc 2.28 or later (RHEL 8+, Ubuntu 20.04+, Debian 10+)"
+    return f"Node.js runtime cannot start: {detail}{hint}"
+
+
 def cmd_selftest(_a=None):
     """Check that the monitors and the built-in runtime load on this host."""
     prepare_runtime()
@@ -147,8 +174,13 @@ def cmd_selftest(_a=None):
             say(f"module {mod}: FAILED ({e})")
     try:
         import playwright.sync_api                       # noqa: F401
-        has_browser = (BASE / "ms-playwright").is_dir()
-        say(f"browser monitors: runtime OK, Chromium {'installed' if has_browser else 'not installed (install --with-browser)'}")
+        problem = browser_driver_problem()
+        if problem:
+            ok = False
+            say(f"browser monitors: FAILED ({problem})")
+        else:
+            has_browser = (BASE / "ms-playwright").is_dir()
+            say(f"browser monitors: runtime OK, Chromium {'installed' if has_browser else 'not installed (install --with-browser)'}")
     except Exception as e:
         ok = False
         say(f"browser monitors: FAILED ({e})")

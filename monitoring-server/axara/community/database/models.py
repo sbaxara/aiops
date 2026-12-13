@@ -206,7 +206,7 @@ class Incident(Base):
     title = Column(String(500))
     description = Column(Text)
     severity = Column(String(20))  # critical, high, medium, low
-    status = Column(String(50), default='open')  # open, in_progress, resolved, closed
+    status = Column(String(50), default='open')  # open, acknowledged, in_progress, investigating, resolved, closed
     
     # ITSM ticket: the provider that opened it (Application.itsm_provider at the time, e.g.
     # 'jira') and its reference in that tool. One ticket per incident.
@@ -223,6 +223,11 @@ class Incident(Base):
     # Populated when a browser monitor captures a failure screenshot.
     # Stored as the absolute container path (e.g. /app/attachments/...).
     attachment = Column(String(500), nullable=True)
+
+    # Repeated failures of the monitor while the incident is open (deduplication):
+    # how many failures it covers and when the latest was.
+    failure_count = Column(Integer, nullable=False, default=1, server_default='1')
+    last_failure_at = Column(DateTime(timezone=True), nullable=True)
 
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow)

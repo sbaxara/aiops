@@ -10,15 +10,18 @@ from pathlib import Path
 import hashlib
 import logging
 
+import axara.community
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/scripts", tags=["scripts"])
 
-# scripts.py lives at monitoring-server/axara/community/api/routes/scripts.py, so parents[4] is
-# monitoring-server/; the monitor templates are in monitoring-server/config/monitor_templates/
-# (the image sets MONITOR_TEMPLATES_DIR=/app/config/monitor_templates).
+# The monitor templates are in monitoring-server/config/monitor_templates/ (the image sets
+# MONITOR_TEMPLATES_DIR=/app/config/monitor_templates). The default is found from the package's
+# __init__.py (monitoring-server/axara/community/__init__.py): it stays a plain source file in
+# every build, while this module's own __file__ is wrong in a compiled image.
 _SCRIPTS_DIR = Path(os.getenv("MONITOR_TEMPLATES_DIR",
-                             Path(__file__).resolve().parents[4] / "config" / "monitor_templates"))
+                             Path(axara.community.__file__).resolve().parents[2] / "config" / "monitor_templates"))
 
 
 def _sha256(path: Path) -> str:

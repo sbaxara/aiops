@@ -73,7 +73,8 @@ CORE_TABLES = {
 }
 CORE_COLUMNS = {
     "incidents": {"application_id", "assignee", "attachment", "created_at", "description", "id",
-                  "incident_key", "llm_analysis", "llm_analysis_data", "monitor_config_id",
+                  "failure_count", "incident_key", "last_failure_at", "llm_analysis",
+                  "llm_analysis_data", "monitor_config_id",
                   "resolution_notes", "resolved_at", "server_id", "severity", "similar_incidents",
                   "status", "ticket_provider", "ticket_ref", "title", "updated_at"},
     "servers": {"agent_version", "api_key_hash", "created_at", "decommissioned_at", "decommissioned_by",
@@ -100,9 +101,11 @@ def test_core_tables_never_reference_plugin_tables():
 
 
 def test_core_migration_folder():
-    """The core folder holds only the Community baseline, which creates exactly the core tables."""
+    """The core folder holds the Community baseline, which creates exactly the core tables,
+    and later core migrations that only change them."""
     core = sorted(p.name for p in migrate.CORE_VERSIONS.glob("*.py"))
-    assert core == ["v32_core_base_community_baseline.py"]
+    assert core == ["v32_core_base_community_baseline.py", "v34_core_incident_failures.py"]
+    assert "create_table" not in (migrate.CORE_VERSIONS / core[1]).read_text()
     text_core = (migrate.CORE_VERSIONS / core[0]).read_text()
     assert "AGPL-3.0-or-later" in text_core
     import re
@@ -206,8 +209,8 @@ def test_pg_community_schema(pg):
     reg = Registry()
     migrate.upgrade(PG_URL, reg)
     assert _tables(pg) - {"alembic_version"} == CORE_TABLES
-    cols = {c["name"] for c in inspect(pg).get_columns("applications")}
-    assert cols == CORE_COLUMNS["applications"]
+    for t in ("applications", "incidents"):
+        assert {c["name"] for c in inspect(pg).get_columns(t)} == CORE_COLUMNS[t], t
     migrate.upgrade(PG_URL, reg)                                          # idempotent
 
 

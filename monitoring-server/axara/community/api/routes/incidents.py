@@ -70,6 +70,8 @@ class IncidentOut(BaseModel):
     created_at: Optional[datetime]
     updated_at: Optional[datetime]
     resolved_at: Optional[datetime]
+    failure_count: Optional[int] = None      # failures of the monitor this incident covers
+    last_failure_at: Optional[datetime] = None
     # Denormalised from relationships
     application_name: Optional[str] = None
     server_hostname: Optional[str] = None

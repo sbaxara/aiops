@@ -22,6 +22,7 @@ from axara.community.database.models import Application, MonitorConfig, Server, 
 from axara.community.database.models import User
 # Admin-only enforcement for configuration mutations (viewer/operator are read-only).
 from axara.community.api.routes.auth import require_admin
+from axara.community.common.settings import incident_settings, retention_settings, clear_cache
 from axara.community.api.agent_auth import require_own_server, verify_agent_key
 
 logger = logging.getLogger(__name__)
@@ -102,8 +103,11 @@ def _regenerate_monitors_yaml(server_id: str, db: Session) -> str:
 
     yaml_path    = _monitors_yaml_path(server_id)
 
+    # Agent-wide settings travel with the monitors (an agent applies them on reload).
+    agent_settings = {"log_retention_days": retention_settings()["logs_days"]}
+
     with open(yaml_path, "w", encoding="utf-8") as f:
-        yaml.dump({"monitors": monitor_list}, f,
+        yaml.dump({"monitors": monitor_list, "agent_settings": agent_settings}, f,
                   default_flow_style=False, allow_unicode=True)
 
     checksum = _sha256_file(yaml_path)
@@ -112,6 +116,27 @@ def _regenerate_monitors_yaml(server_id: str, db: Session) -> str:
         f"({len(monitor_list)} monitors, {checksum[:18]}…)"
     )
     return checksum
+
+def _regenerate_all_monitors_yaml(db: Session) -> int:
+    """Rewrite monitors.yaml for every agent that is not removed (after an agent-wide setting
+    changed).
+
+    Args:
+        db: Session.
+
+    Returns:
+        Number of agents whose file was rewritten.
+    """
+    n = 0
+    for (sid,) in (db.query(Server.id)
+                   .filter((Server.status.is_(None)) | (Server.status != "decommissioned")).all()):
+        try:
+            if _regenerate_monitors_yaml(str(sid), db):
+                n += 1
+        except Exception as e:
+            logger.warning(f"monitors.yaml regen failed for {sid}: {e}")
+    logger.info(f"Agent settings changed: monitors.yaml rewritten for {n} agent(s)")
+    return n
 
 # monitors.yaml delivery endpoints
 
@@ -255,8 +280,8 @@ def _core_default_server_config() -> dict:
             'consecutive_failures': 3,
         },
         'retention': {
-            'metrics_days':   30,
-            'incidents_days': 90,
+            'metrics_days':   100,       # at least 100 (common.settings.MIN_RETENTION_DAYS)
+            'incidents_days': 100,
             'logs_days':      14,
         },
         'llm': {
@@ -362,8 +387,8 @@ _server_config = {
         "consecutive_failures": 3,
     },
     "retention": {
-        "metrics_days":   30,
-        "incidents_days": 90,
+        "metrics_days":   100,
+        "incidents_days": 100,
         "logs_days":      14,
     },
     "llm": {
@@ -426,6 +451,11 @@ def update_server_config(
     # Persist to DB so the change survives container restarts
     _persist_config_to_db(db, _server_config)
     logger.info("Server configuration updated and persisted to DB")
+
+    clear_cache()
+    # A new log retention reaches every agent through its monitors.yaml.
+    if retention_settings(_old_config)["logs_days"] != retention_settings(_server_config)["logs_days"]:
+        _regenerate_all_monitors_yaml(db)
 
     # Plugins react to changed settings (e.g. update the monitors that depend on them).
     from axara.community.plugins.loader import get_registry
@@ -599,7 +629,7 @@ class MonitorConfigCreate(BaseModel):
     enabled:             bool           = True
     check_interval_seconds: int         = 300
     threshold_config:    Optional[Dict] = None
-    consecutive_failures: int           = 3
+    consecutive_failures: Optional[int] = None   # default: the incident settings' value
     severity:            str            = "medium"
     config:              Optional[Dict] = None   # type-specific settings (url, path, etc.)
     assignee_override:   Optional[str]  = None
@@ -634,7 +664,7 @@ def _monitor_to_dict(m: MonitorConfig, reveal: bool = False) -> Dict:
         "subtype":              m.subtype,
         "enabled":              m.enabled,
         "check_interval_seconds": m.check_interval_seconds,
-        "threshold_config":     m.threshold_config,
+        "threshold_config":     m.threshold_config or {},     # never null: monitors read it as a dict
         "consecutive_failures": m.consecutive_failures,
         "severity":             m.severity,
         "config":               _cfg,
@@ -779,7 +809,8 @@ def create_monitor_config(
             enabled               = body.enabled,
             check_interval_seconds = _check_interval,
             threshold_config      = _threshold_config,
-            consecutive_failures  = body.consecutive_failures,
+            consecutive_failures  = (body.consecutive_failures if body.consecutive_failures
+                                     else incident_settings()["consecutive_failures"]),
             severity              = _severity,
             config                = encrypt_config_secrets(_config),
             assignee_override     = body.assignee_override,

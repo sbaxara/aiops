@@ -38,6 +38,11 @@ from axara.community.database.repositories.incident_repo import IncidentReposito
 logger = logging.getLogger(__name__)
 
 
+# Statuses of an incident that is still open: a new failure of its monitor updates it
+# instead of opening another incident.
+ACTIVE_STATUSES = ("open", "acknowledged", "in_progress", "investigating")
+
+
 class AlertDeduplicator:
     """
     Alert deduplication using PostgreSQL advisory locks.
@@ -80,7 +85,7 @@ class AlertDeduplicator:
         """
         return self.db.query(Incident).filter(
             Incident.incident_key == incident_key,
-            Incident.status.in_(['open', 'in_progress', 'investigating'])
+            Incident.status.in_(ACTIVE_STATUSES)
         ).first()
 
     def deduplicate_and_create(

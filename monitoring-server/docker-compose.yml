@@ -1,9 +1,17 @@
+# Container logs (docker compose logs): at most 5 files of 10 MB per container.
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   # PostgreSQL Database
   postgres:
     image: postgres:19
     pull_policy: if_not_present
     container_name: monitoring-postgres
+    logging: *default-logging
     environment:
       POSTGRES_DB: monitoring
       POSTGRES_USER: ${DB_USER:-monitoring}
@@ -28,6 +36,7 @@ services:
     image: chromadb/chroma:1.5.9          # same version as the chromadb client in requirements.txt
     pull_policy: if_not_present
     container_name: monitoring-chromadb
+    logging: *default-logging
     volumes:
       - ./data/chromadb:/data
     ports:
@@ -40,9 +49,10 @@ services:
 
   # Ollama for Local LLM (Gemma 4:26B)
   ollama:
-    image: ollama/ollama:0.40.16
+    image: ollama/ollama:0.40.21
     pull_policy: if_not_present
     container_name: monitoring-ollama
+    logging: *default-logging
     environment:
       - OLLAMA_KEEP_ALIVE=-1
     volumes:
@@ -62,9 +72,10 @@ services:
 
   # Initialize Ollama with Gemma 4:26B
   ollama-init:
-    image: ollama/ollama:0.40.16
+    image: ollama/ollama:0.40.21
     pull_policy: if_not_present
     container_name: monitoring-ollama-init
+    logging: *default-logging
     depends_on:
       - ollama
     networks:
@@ -91,6 +102,7 @@ services:
     image: ghcr.io/open-webui/open-webui:main
     pull_policy: if_not_present
     container_name: monitoring-open-webui
+    logging: *default-logging
     depends_on:
       - ollama
     ports:
@@ -116,6 +128,7 @@ services:
       # AXARA_SERVER_DOCKERFILE picks another Dockerfile (e.g. one that adds plugins).
       dockerfile: ${AXARA_SERVER_DOCKERFILE:-Dockerfile}
     container_name: monitoring-server
+    logging: *default-logging
     env_file:          # TRUSTED_PROXIES and other optional settings (explicit environment: entries below still win)
       - path: .env
         required: false
@@ -203,6 +216,7 @@ services:
       args:
         AXARA_VERSION: ${AXARA_VERSION:-}      # empty: the version in dashboard/package.json
     container_name: monitoring-dashboard
+    logging: *default-logging
     volumes:
       - ./logs/nginx:/var/log/nginx
       - ./certs:/etc/nginx/certs:ro

@@ -14,7 +14,6 @@ from axara.community.api.routes import auth, agents, metrics, incidents, config,
 from axara.community.plugins.loader import get_registry
 import logging
 import os
-from logging.handlers import RotatingFileHandler
 from axara.community.api.middleware.rate_limit import RateLimitMiddleware
 from axara.community.api.middleware.security import SecurityHeadersMiddleware
 from axara.community.api.agent_auth import verify_agent_key
@@ -22,7 +21,7 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
  
 def _configure_logging():
-    """Send log records to the console and to a rotating file under LOG_DIR.
+    """Send log records to the console and to one file per day under LOG_DIR.
 
     Raises:
         OSError: when LOG_DIR cannot be created.
@@ -36,14 +35,10 @@ def _configure_logging():
     stream_handler = logging.StreamHandler()
     stream_handler.setFormatter(fmt)
  
-    # Rotating file handler — writes to the mounted volume
-    # Max 10 MB per file, keep 5 rotated files (50 MB total)
-    file_handler = RotatingFileHandler(
-        filename=os.path.join(log_dir, "server.log"),
-        maxBytes=10 * 1024 * 1024,
-        backupCount=5,
-        encoding="utf-8",
-    )
+    # One file per day (server-YYYY-MM-DD.log), shared by all API workers. The nightly
+    # retention job deletes files older than the Logs (days) setting.
+    from axara.community.common.daily_log import DailyFileHandler
+    file_handler = DailyFileHandler(log_dir, "server")
     file_handler.setFormatter(fmt)
  
     root_logger = logging.getLogger()

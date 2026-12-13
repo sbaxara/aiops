@@ -250,6 +250,11 @@ export default function IncidentDetail() {
               ? new Date(incident.created_at).toLocaleString() : null} />
             <InfoRow icon={Clock}  label="Resolved" value={incident.resolved_at
               ? new Date(incident.resolved_at).toLocaleString() : 'Ongoing'} />
+            {incident.failure_count > 1 && (
+              <InfoRow icon={AlertTriangle} label="Failures" value={
+                `${incident.failure_count}` + (incident.last_failure_at
+                  ? `, last ${new Date(incident.last_failure_at).toLocaleString()}` : '')} />
+            )}
             <InfoRow icon={Server} label="Server"   value={incident.server_hostname} />
             <InfoRow icon={User}   label="Assignee" value={incident.assignee} />
           </Card>

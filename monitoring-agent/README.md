@@ -137,7 +137,9 @@ Python you run the build with becomes the agent's built-in Python on Windows):
 | Linux x86-64 | Linux or Windows with Docker | `python3 release/agent_build/build_agent.py --os linux --version 1.0.0 --out dist` |
 
 Nuitka downloads its own C compiler on Windows the first time. The Linux build runs in a
-manylinux container (glibc 2.17), so the agent runs on RHEL/CentOS 7+, Ubuntu 18.04+ and Debian 9+.
+manylinux container (glibc 2.17), so the agent runs on RHEL/CentOS 7+, Ubuntu 18.04+ and Debian 9+
+(browser monitors need more; see [Browser monitors](#browser-monitors)). Chromium is fetched in a
+`python:3.12-slim-bookworm` container, which needs the Debian package mirrors as well as PyPI.
 Add `--no-browser` to skip the Chromium package.
 
 The output in `dist/` is:
@@ -189,6 +191,9 @@ URLs and credentials from environment variables on the host, never from the scri
 - Python mode: `pip install -r requirements.txt` includes Playwright; install the browser once with
   `python -m playwright install chromium` (needs internet), or point `PLAYWRIGHT_BROWSERS_PATH` at a copy.
 - Compiled mode: `install --with-browser` installs the Chromium package built with the agent.
+- Linux hosts: browser monitors need glibc 2.28 or later (RHEL 8+, Ubuntu 20.04+, Debian 10+) and
+  the `libatomic` library, which minimal installs often lack (Debian/Ubuntu: `apt install libatomic1`;
+  RHEL: `dnf install libatomic`). `axara-agent selftest` reports it when either is missing.
 
 **Try it with the demo journey.** `scripts/browser/demo_search_journey.py` opens Wikipedia, searches
 for "Python (programming language)" and checks that the article opens. Run it by hand first:
@@ -236,7 +241,7 @@ nothing changes; add `--force` to remove it from the host anyway, then remove it
 | `certificate verify failed` | `--server-ca` must be the CA that signed the server certificate, and the server URL host name must be in that certificate. |
 | `401 … enrolment token` | Token expired, revoked or used up: create a new one. |
 | `409 hostname_registered` | The host already has an agent: remove it in **Servers**, then install again. |
-| No data in the dashboard | Are the monitors enabled? Agents check for changes every few minutes. Log: `logs/` in the agent folder. |
+| No data in the dashboard | Are the monitors enabled? Agents check for changes every few minutes. Log: `logs/agent-YYYY-MM-DD.log` in the agent folder (one file per day; days kept come from the server's **Logs (days)** setting). |
 | `selftest` fails to load a monitor | Missing Python package (Python mode): `pip install -r requirements.txt`. |
 
 ## Development and tests

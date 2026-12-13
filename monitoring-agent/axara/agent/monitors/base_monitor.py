@@ -51,14 +51,12 @@ class BaseMonitor(ABC):
         self.check_interval_seconds = config.get('check_interval_seconds', 300)
 
         # monitors.yaml stores thresholds under 'thresholds' (server response) but
-        # older code used 'threshold_config' — accept both.
-        self.threshold_config = config.get(
-            'threshold_config',
-            config.get('thresholds', {})
-        )
+        # older code used 'threshold_config' — accept both. A null value (a monitor with no
+        # thresholds) is an empty dict, so monitors can always call .get() on it.
+        self.threshold_config = config.get('threshold_config') or config.get('thresholds') or {}
 
         # Type-specific extra configuration (url, port, process_name, script_path, …)
-        self.extra_config = config.get('config', {})
+        self.extra_config = config.get('config') or {}
 
     @abstractmethod
     def check(self) -> Dict[str, Any]:

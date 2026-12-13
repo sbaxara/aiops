@@ -22,7 +22,7 @@ FUNCTIONS = ("analysis", "notifications", "incidents")
 # Request checks and core events plugins can hook (see add_check / add_event_hook).
 CHECKS = ("login", "user", "agent_registration", "agent_intake")
 EVENTS = ("agents_changed", "agent_report", "agent_decommissioned", "monitors_yaml",
-          "server_config_saved", "monitor_defaults", "application_created")
+          "server_config_saved", "monitor_defaults", "application_created", "incidents_pruning")
 
 
 class TicketProvider:
@@ -378,6 +378,10 @@ class Registry:
             "application_created":  hook(db, application, support_team) when agent registration
                                     creates an application (support_team: the agent's
                                     bootstrap support_team settings, or {}).
+            "incidents_pruning":    hook(db, incident_ids) while the retention job deletes old
+                                    resolved incidents (same transaction, before the incident
+                                    rows go): remove or detach the plugin's rows that refer
+                                    to them; may raise to skip this batch.
 
         Args:
             event: One of EVENTS.

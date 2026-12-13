@@ -43,7 +43,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 AGENT = ROOT / "monitoring-agent"
 MONITORS = AGENT / "axara" / "agent" / "monitors"
-NUITKA = "nuitka==4.3.5"
+NUITKA = "nuitka==4.4.2"
 BUILD_PYTHON = "3.12"                                   # the agent's embedded Python
 MANYLINUX_IMAGE = "quay.io/pypa/manylinux2014_x86_64"
 LINUX_IMAGE_TAG = "axara/agent-builder:manylinux2014-py312"
@@ -332,7 +332,9 @@ def build_linux_in_docker(version: str, out: Path, browser: bool, extensions=(),
          "python3.12", "/src/release/agent_build/build_agent.py",
          "--os", "linux", "--in-container", "--no-browser", "--version", version, "--out", "/out", *extra])
     if browser:
+        # Playwright's bundled Node.js needs libatomic.so.1, which the slim image lacks.
         run(["docker", "run", "--rm", *ids, *vols, CHROMIUM_FETCH_IMAGE, "sh", "-c",
+             "apt-get update -qq && apt-get install -y -qq --no-install-recommends libatomic1 >/dev/null && "
              f"pip install --quiet --root-user-action=ignore {PLAYWRIGHT_PIN} && "
              "python /src/release/agent_build/build_agent.py --os linux --in-container "
              f"--chromium-only --version {version} --out /out"])
