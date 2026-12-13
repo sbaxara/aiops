@@ -8,7 +8,7 @@ the agent, the monitoring server and the dashboard.
 - **Bugs and ideas**: open a GitHub issue. Include the version (shown in the dashboard sidebar,
   `python manage.py help`, or `python axara_agent.py version`), what you did, what you expected
   and the relevant log lines (server: `docker compose logs monitoring-server`; agent:
-  `logs/agent.log`). Remove host names, keys and passwords from logs.
+  `logs/agent-YYYY-MM-DD.log`). Remove host names, keys and passwords from logs.
 - **Security problems**: do **not** open a public issue. Report them privately to
   `<security contact - to be confirmed>`. We acknowledge reports within 5 working days.
 - **Larger changes**: open an issue first so we can agree the approach before you write code.

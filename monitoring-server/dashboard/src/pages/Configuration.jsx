@@ -173,7 +173,7 @@ export default function Configuration() {
           type="number"
           value={config?.incident?.deduplication_window_minutes}
           onChange={v => set('incident', 'deduplication_window_minutes', Number(v))}
-          hint="Incidents with the same key within this window are merged"
+          hint="While a monitor's incident is open, further failures update that incident instead of opening a new one; a failure comment (also sent to the ticket) is added at most once per this many minutes"
           disabled={!isAdmin}
         />
         <Field
@@ -181,7 +181,7 @@ export default function Configuration() {
           type="number"
           value={config?.incident?.consecutive_failures}
           onChange={v => set('incident', 'consecutive_failures', Number(v))}
-          hint="Number of consecutive monitor failures required to open an incident"
+          hint="Default for new monitors: consecutive failures (and passes, to recover) before an incident opens (or resolves). Each monitor can override it."
           disabled={!isAdmin}
         />
         <div className="flex items-center gap-3">
@@ -195,6 +195,9 @@ export default function Configuration() {
           />
           <label htmlFor="auto_resolve" className="text-sm text-gray-300">
             Enable auto-resolution
+            <span className="block text-xs text-gray-500">
+              Off: a recovered monitor adds a comment and leaves its incident open for a person to resolve.
+            </span>
           </label>
         </div>
       </Section>
@@ -203,20 +206,37 @@ export default function Configuration() {
       <Section title="Data Retention">
         <div className="grid grid-cols-3 gap-4">
           {[
-            { key: 'metrics_days',   label: 'Metrics (days)'   },
-            { key: 'incidents_days', label: 'Incidents (days)' },
-            { key: 'logs_days',      label: 'Logs (days)'      },
-          ].map(({ key, label }) => (
-            <Field
-              key={key}
-              label={label}
-              type="number"
-              value={config?.retention?.[key]}
-              onChange={v => set('retention', key, Number(v))}
-              disabled={!isAdmin}
-        />
-          ))}
+            { key: 'metrics_days',   label: 'Metrics (days)',   min: 100,
+              hint: 'Minimum 100 (reports cover up to a quarter)' },
+            { key: 'incidents_days', label: 'Incidents (days)', min: 100,
+              hint: 'Resolved/closed incidents only; minimum 100' },
+            { key: 'logs_days',      label: 'Logs (days)',      min: 1, max: 365,
+              hint: 'Server and agent log files (1-365)' },
+          ].map(({ key, label, min, max, hint }) => {
+            const v = config?.retention?.[key];
+            const low = v !== undefined && v !== '' && (Number(v) < min || (max && Number(v) > max));
+            return (
+              <div key={key}>
+                <Field
+                  label={label}
+                  type="number"
+                  value={v}
+                  onChange={val => set('retention', key, Number(val))}
+                  hint={hint}
+                  disabled={!isAdmin}
+                />
+                {low && (
+                  <p className="text-xs text-amber-400 mt-1">
+                    Outside the allowed range: {max ? `${min}-${max}` : `${min} or more`} is used instead.
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </div>
+        <p className="text-xs text-gray-500 mt-2">
+          Applied nightly at 02:15 UTC. Open incidents and the audit log are never deleted.
+        </p>
       </Section>
 
       {/* LLM */}

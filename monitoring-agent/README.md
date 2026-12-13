@@ -241,7 +241,7 @@ nothing changes; add `--force` to remove it from the host anyway, then remove it
 | `certificate verify failed` | `--server-ca` must be the CA that signed the server certificate, and the server URL host name must be in that certificate. |
 | `401 … enrolment token` | Token expired, revoked or used up: create a new one. |
 | `409 hostname_registered` | The host already has an agent: remove it in **Servers**, then install again. |
-| No data in the dashboard | Are the monitors enabled? Agents check for changes every few minutes. Log: `logs/` in the agent folder. |
+| No data in the dashboard | Are the monitors enabled? Agents check for changes every few minutes. Log: `logs/agent-YYYY-MM-DD.log` in the agent folder (one file per day; days kept come from the server's **Logs (days)** setting). |
 | `selftest` fails to load a monitor | Missing Python package (Python mode): `pip install -r requirements.txt`. |
 
 ## Development and tests

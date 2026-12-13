@@ -4,7 +4,7 @@
 State Machine
 Tracks consecutive failures/successes to prevent alert flapping
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, Any, Optional
 import base64
 import json
@@ -16,7 +16,8 @@ from axara.community.database.models import MonitorState, LogMonitorState, Monit
 from axara.community.database.repositories.monitor_repo import MonitorRepository
 from axara.community.database.repositories.incident_repo import IncidentRepository
 from sqlalchemy.orm import Session
-from axara.community.processing.deduplicator import AlertDeduplicator
+from axara.community.processing.deduplicator import AlertDeduplicator, ACTIVE_STATUSES
+from axara.community.common.settings import incident_settings
 
 logger = logging.getLogger(__name__)
 
@@ -188,11 +189,17 @@ class MonitorStateMachine:
             state.last_failure_time = datetime.utcnow()
             state.last_error_count = pattern_result['count']
 
-            if state.incident_id:
-                # Already failed — reset recovery counter and add recheck comment
+            if state.incident_id and not self._active_incident(state.incident_id):
+                # Its incident was resolved or closed by a person or the ticketing tool while
+                # the pattern kept failing: a new failure opens (or joins) an open incident.
+                state.incident_id = None
                 state.consecutive_failures = 0
-                self._add_failure_comment(state.incident_id, monitor_config, metric)
-                self._trigger_recheck_comment(state.incident_id)
+                self._create_log_incident(state, monitor_config, log_file,
+                                          pattern_name, pattern_result, metric)
+            elif state.incident_id:
+                # Already failed — reset recovery counter and update the open incident
+                state.consecutive_failures = 0
+                self._repeat_failure(state.incident_id, monitor_config, metric)
             else:
                 # Count toward incident creation
                 state.consecutive_failures += 1
@@ -231,7 +238,7 @@ class MonitorStateMachine:
                 self._trigger_recheck_comment(state.incident_id)
 
                 if state.consecutive_failures >= monitor_config.consecutive_failures:
-                    self._resolve_incident(state.incident_id)
+                    self._recovered(state.incident_id, monitor_config)
                     state.incident_id = None
                     state.consecutive_failures = 0
             else:
@@ -259,9 +266,12 @@ class MonitorStateMachine:
         if state.current_status == self.STATES['FAILED']:
             # Already failed — reset recovery counter and add recheck comment
             state.consecutive_failures = 0
+            if state.incident_id and not self._active_incident(state.incident_id):
+                # Its incident was resolved or closed by a person or the ticketing tool while
+                # the monitor kept failing: a new failure opens (or joins) an open incident.
+                state.incident_id = None
             if state.incident_id:
-                self._add_failure_comment(state.incident_id, monitor_config, metric)
-                self._trigger_recheck_comment(state.incident_id)
+                self._repeat_failure(state.incident_id, monitor_config, metric)
             else:
                 # No incident linked — try to create one
                 self._create_incident(state, monitor_config, metric)
@@ -323,7 +333,7 @@ class MonitorStateMachine:
                 state.current_status = self.STATES['HEALTHY']
                 state.consecutive_failures = 0
                 if state.incident_id:
-                    self._resolve_incident(state.incident_id)
+                    self._recovered(state.incident_id, monitor_config)
                     state.incident_id = None
         else:
             # HEALTHY or DEGRADED — reset any partial failure count
@@ -418,6 +428,8 @@ class MonitorStateMachine:
             'assignee':          monitor_config.assignee_override
                                 or monitor_config.application.primary_assignee,
             'attachment':        attachment_path,
+            'failure_count':     1,
+            'last_failure_at':   datetime.utcnow(),
         }
     
         # Atomic deduplicate-and-create with advisory lock
@@ -430,13 +442,91 @@ class MonitorStateMachine:
         self.db.commit()
     
         if result.was_existing:
-            # Existing incident — add a failure comment
-            self._add_failure_comment(result.incident.id, monitor_config, metric)
-            self._trigger_recheck_comment(result.incident.id)
+            # Existing open incident of this monitor — update it instead of opening another
+            self._repeat_failure(result.incident.id, monitor_config, metric)
         else:
             # New incident — trigger orchestrator
             logger.info(f"Created incident: {result.incident.id} - {title}")
             self._trigger_orchestrator(result.incident.id, monitor_config.id)
+
+    def _active_incident(self, incident_id: str):
+        """The incident when it is still open (any active status), else None.
+
+        Args:
+            incident_id: Incident id.
+
+        Returns:
+            The Incident or None.
+        """
+        incident = self.incident_repo.find_by_id(incident_id)
+        return incident if incident is not None and incident.status in ACTIVE_STATUSES else None
+
+    def _repeat_failure(self, incident_id: str, monitor_config, metric: Dict):
+        """A further failure of the monitor while its incident is open: count it on the incident
+        and add a failure comment (copied to the ticket) at most once per deduplication window.
+
+        Args:
+            incident_id: The open incident.
+            monitor_config: The monitor config.
+            metric: The failing metric.
+        """
+        from axara.community.database.models import Incident
+        now = datetime.utcnow()
+        try:
+            incident = self.db.get(Incident, incident_id)
+            if incident is None:
+                return
+            incident.failure_count = int(incident.failure_count or 1) + 1
+            incident.last_failure_at = now
+            incident.updated_at = now
+            self.db.commit()
+        except Exception as e:
+            logger.error(f"Failed to update incident {incident_id} for a repeated failure: {e}")
+            self.db.rollback()
+            return
+        window = incident_settings()["deduplication_window_minutes"]
+        if window:
+            # Comment times are written as naive UTC; the cut-off is passed the same way so the
+            # database reads both alike, whatever its time zone.
+            from sqlalchemy import text
+            recent = self.db.execute(text(
+                "SELECT 1 FROM incident_comments WHERE incident_id = :i AND created_by = 'state_machine' "
+                "AND created_at > CAST(:cut AS timestamptz) LIMIT 1"),
+                {"i": incident_id, "cut": now - timedelta(minutes=window)}).first()
+            if recent:
+                logger.debug(f"Repeated failure on incident {incident_id} counted; "
+                             f"comment skipped (within {window} min of the last one)")
+                return
+        self._add_failure_comment(incident_id, monitor_config, metric)
+        self._trigger_recheck_comment(incident_id)
+
+    def _recovered(self, incident_id: str, monitor_config):
+        """The monitor has recovered: resolve its incident, or, while auto-resolution is turned
+        off in the settings, leave it open with a comment for a person to resolve.
+
+        Args:
+            incident_id: The monitor's incident.
+            monitor_config: The monitor config.
+        """
+        if incident_settings()["auto_resolve_enabled"]:
+            self._resolve_incident(incident_id)
+            return
+        if not self._active_incident(incident_id):
+            return
+        try:
+            self.db.add(IncidentComment(
+                incident_id=incident_id, comment_type="system", created_by="state_machine",
+                content=(f"Monitor recovered: {monitor_config.name}\n"
+                         "Auto-resolution is turned off in the settings, so this incident stays "
+                         "open until it is resolved by a person.")))
+            self.db.commit()
+            logger.info(f"Monitor {monitor_config.name} recovered; incident {incident_id} left open "
+                        f"(auto-resolution off)")
+        except Exception as e:
+            logger.error(f"Failed to add recovery comment to incident {incident_id}: {e}")
+            self.db.rollback()
+            return
+        self._trigger_recheck_comment(incident_id)
 
     def _add_failure_comment(self, incident_id: str, monitor_config, metric: Dict):
         """Add a comment to an existing open incident on each repeated failure."""
@@ -580,6 +670,8 @@ class MonitorStateMachine:
             'status':            'open',
             'assignee':          monitor_config.assignee_override
                                 or monitor_config.application.primary_assignee,
+            'failure_count':     1,
+            'last_failure_at':   datetime.utcnow(),
         }
     
         # Atomic deduplicate-and-create with advisory lock
@@ -592,8 +684,7 @@ class MonitorStateMachine:
         self.db.commit()
     
         if result.was_existing:
-            self._add_failure_comment(result.incident.id, monitor_config, metric)
-            self._trigger_recheck_comment(result.incident.id)
+            self._repeat_failure(result.incident.id, monitor_config, metric)
         else:
             logger.info(f"Created log incident: {result.incident.id} - {title}")
             self._trigger_orchestrator(result.incident.id, monitor_config.id)
@@ -602,7 +693,7 @@ class MonitorStateMachine:
         """Mark an open incident resolved and start the resolution steps (ticket update, memory)."""
         incident = self.incident_repo.find_by_id(incident_id)
 
-        if incident and incident.status in ('open', 'in_progress', 'investigating'):
+        if incident and incident.status in ACTIVE_STATUSES:
             self.incident_repo.update(incident_id, {
                 'status':      'resolved',
                 'resolved_at': datetime.utcnow()

@@ -196,8 +196,10 @@ class MetricsCollector:
                 f"→ {current_hash[:12]}…), reloading..."
             )
             with open(self._monitors_file, 'r') as f:
-                data = yaml.safe_load(f)
+                data = yaml.safe_load(f) or {}
 
+            from axara.agent.core import agent_settings
+            agent_settings.apply(data.get('agent_settings'))
             self._build_monitors(data.get('monitors', []))
             self._monitors_file_mtime = current_mtime
             self._monitors_file_hash = current_hash

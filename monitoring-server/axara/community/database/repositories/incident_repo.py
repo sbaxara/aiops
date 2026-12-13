@@ -22,7 +22,7 @@ class IncidentRepository(BaseRepository):
         """Find open incident by deduplication key"""
         return self.db.query(Incident).filter(
             Incident.incident_key == incident_key,
-            Incident.status.in_(['open', 'in_progress', 'investigating'])
+            Incident.status.in_(("open", "acknowledged", "in_progress", "investigating"))
         ).first()
     
     def find_all_open(self):

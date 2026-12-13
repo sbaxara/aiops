@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Axara Pty Ltd.
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The core's own registrations: the Jira ticket provider and the ITSM sync job.
+"""The core's own registrations: the Jira ticket provider, the ITSM sync job and the nightly
+retention job (processing.retention).
 
 Jira is the core's ticketing tool (always available, no feature gate). The ITSM sync
 job polls every active ticket provider for tickets resolved in the ticketing tool and
@@ -149,6 +150,31 @@ def _stop_itsm_sync(app) -> None:
         job.stop()
 
 
+def _start_retention(app) -> None:
+    """Start-up hook: run the nightly retention job in the leader worker only.
+
+    Args:
+        app: The FastAPI app (the job handle is kept on app.state).
+    """
+    from axara.community.common.scheduler_lock import acquire_scheduler_lock
+    if not acquire_scheduler_lock("retention"):
+        return
+    from axara.community.processing.retention import RetentionJob
+    app.state.retention = RetentionJob()
+    app.state.retention.start()
+
+
+def _stop_retention(app) -> None:
+    """Shutdown hook: stop the retention job if this worker runs it.
+
+    Args:
+        app: The FastAPI app.
+    """
+    job = getattr(app.state, "retention", None)
+    if job:
+        job.stop()
+
+
 def register(reg: Registry) -> None:
     """Register the core's extensions.
 
@@ -158,3 +184,5 @@ def register(reg: Registry) -> None:
     reg.add_ticket_provider(JiraTicketProvider)          # lazy: the client is created on first use
     reg.add_startup("itsm-sync", _start_itsm_sync)
     reg.add_shutdown("itsm-sync", _stop_itsm_sync)
+    reg.add_startup("retention", _start_retention)
+    reg.add_shutdown("retention", _stop_retention)

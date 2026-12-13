@@ -186,7 +186,14 @@ Run in `monitoring-server/`:
 | Database backup | `docker compose exec -T postgres pg_dump -U monitoring monitoring > backup.sql` |
 
 Data lives in `monitoring-server/data/` (PostgreSQL, ChromaDB, Ollama models, generated agent
-settings), logs in `monitoring-server/logs/`.
+settings), logs in `monitoring-server/logs/` (one file per day, `server-YYYY-MM-DD.log`).
+
+Retention, from **Settings → Data Retention**, is applied every night at 02:15 UTC:
+metrics and resolved or closed incidents older than their setting are deleted (both are kept
+at least 100 days, so quarterly reports stay complete; open incidents are never deleted), and
+server log files older than **Logs (days)**. Agents delete their own log files older than the
+same **Logs (days)**. The audit log is never deleted. Each run is recorded in the audit log
+(`retention.prune`).
 
 ## Upgrade
 
