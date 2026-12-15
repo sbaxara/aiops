@@ -243,9 +243,10 @@ class JiraClient:
         if not self._enabled:
             return False
 
-        # Add resolution comment first
-        if resolution:
-            self.add_comment(ticket_key, f"[AUTO-RESOLUTION] Resolving incident as the error has recovered.")
+        # Add the resolution comment first: a person's note as given, or the automatic wording
+        # when the monitor recovered (no note).
+        self.add_comment(ticket_key, resolution if resolution
+                         else "[AUTO-RESOLUTION] Resolving incident as the error has recovered.")
 
         # Fetch available transitions
         try:

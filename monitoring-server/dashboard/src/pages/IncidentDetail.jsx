@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Axara Pty Ltd.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import React from 'react';
+import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { endpoints } from '../services/api';
+import { endpoints, api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import {
   ArrowLeft,
   AlertTriangle,
@@ -19,6 +20,76 @@ import {
 } from 'lucide-react';
 import * as edition from '@edition';
 import { ticketToolName } from '../constants';
+
+const OPEN_STATUSES = ['open', 'acknowledged', 'in_progress', 'investigating'];
+const NOTE_MIN = 10;
+const NOTE_MAX = 4000;
+
+/**
+ * Dialog to resolve an incident by hand: a required resolution note, sent to the incident
+ * and to its ticket.
+ * @param {object} props - incident, onClose.
+ * @returns {JSX.Element} The dialog.
+ */
+function ResolveDialog({ incident, onClose }) {
+  const [note, setNote] = useState('');
+  const queryClient = useQueryClient();
+  const trimmed = note.trim();
+  const valid = trimmed.length >= NOTE_MIN && trimmed.length <= NOTE_MAX;
+  const resolve = useMutation({
+    mutationFn: () => api.post(`/incidents/${incident.id}/resolve`, { resolution_notes: trimmed }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['incident', incident.id] });
+      queryClient.invalidateQueries({ queryKey: ['incidents'] });
+      onClose();
+    },
+  });
+  const error = resolve.error?.response?.data?.detail;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div className="w-full max-w-lg rounded-lg border border-gray-700 bg-gray-800 p-5 space-y-4">
+        <h2 className="text-lg font-semibold text-white">Resolve incident</h2>
+        <p className="text-sm text-gray-400">
+          The note is saved with the incident
+          {incident.ticket_ref ? ` and added to ticket ${incident.ticket_ref}, which is resolved too` : ''}.
+          If the monitor is still failing, its next failure opens a new incident.
+        </p>
+        <label htmlFor="resolution-note" className="block text-sm text-gray-300">
+          Resolution note
+        </label>
+        <textarea
+          id="resolution-note"
+          rows={6}
+          value={note}
+          onChange={e => setNote(e.target.value)}
+          maxLength={NOTE_MAX}
+          placeholder="What was the cause, and what fixed it?"
+          className="w-full rounded border border-gray-600 bg-gray-900 p-2 text-sm text-white"
+        />
+        <p className="text-xs text-gray-500">
+          {trimmed.length < NOTE_MIN ? `At least ${NOTE_MIN} characters.` : `${trimmed.length} / ${NOTE_MAX}`}
+        </p>
+        {resolve.isError && (
+          <p className="text-sm text-red-400">
+            {typeof error === 'string' ? error : 'The incident could not be resolved.'}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <button onClick={onClose} className="rounded px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700">
+            Cancel
+          </button>
+          <button
+            onClick={() => resolve.mutate()}
+            disabled={!valid || resolve.isPending}
+            className="rounded bg-green-600 px-3 py-1.5 text-sm text-white hover:bg-green-500 disabled:opacity-40"
+          >
+            {resolve.isPending ? 'Resolving…' : 'Resolve'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Load one incident with its analysis, comments, ticket and plugin fields.
@@ -141,6 +212,9 @@ function Card({ title, icon: Icon, children }) {
 export default function IncidentDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const [resolving, setResolving] = useState(false);
 
   const { data: incident, isLoading, isError } = useQuery({
     queryKey: ['incident', id],
@@ -193,12 +267,39 @@ export default function IncidentDetail() {
           </h1>
           <p className="text-sm text-gray-400 mt-1">ID: {incident.id}</p>
         </div>
+        {isAdmin && OPEN_STATUSES.includes(incident.status) && (
+          <button
+            onClick={() => setResolving(true)}
+            className="flex items-center gap-1.5 rounded bg-green-600 px-3 py-1.5 text-sm text-white hover:bg-green-500"
+          >
+            <CheckCircle size={16} /> Resolve
+          </button>
+        )}
       </div>
+      {resolving && <ResolveDialog incident={incident} onClose={() => setResolving(false)} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
         {/* Left column */}
         <div className="lg:col-span-2 space-y-6">
+
+          {/* Resolution (by hand: the note and the administrator from its comment) */}
+          {incident.resolution_notes && (
+            <Card title="Resolution" icon={CheckCircle}>
+              <p className="text-sm text-gray-300 whitespace-pre-wrap">{incident.resolution_notes}</p>
+              {(() => {
+                const c = (incident.comments || [])
+                  .filter(x => x.comment_type === 'resolution')
+                  .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+                  .slice(-1)[0];
+                return c ? (
+                  <p className="text-xs text-gray-500 mt-2">
+                    Resolved by {c.created_by}{c.created_at ? `, ${new Date(c.created_at).toLocaleString()}` : ''}
+                  </p>
+                ) : null;
+              })()}
+            </Card>
+          )}
 
           {/* Description */}
           <Card title="Description" icon={AlertTriangle}>

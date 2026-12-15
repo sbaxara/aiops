@@ -191,9 +191,17 @@ class IncidentOrchestrator:
             )
             return False
     
-    def process_resolution(self, incident_id: str, resolution_notes: str = None) -> bool:
-        """
-        Process incident resolution — resolves in the correct ITSM tool only.
+    def process_resolution(self, incident_id: str, resolution_notes: str = None,
+                           resolved_by: str = None) -> bool:
+        """Process incident resolution — resolves in the correct ITSM tool only.
+
+        Args:
+            incident_id: The resolved incident.
+            resolution_notes: A person's resolution note (None when the monitor recovered).
+            resolved_by: User name of the administrator who resolved it by hand.
+
+        Returns:
+            True when processed.
         """
         try:
             incident = self.incident_repo.find_by_id(incident_id)
@@ -202,14 +210,23 @@ class IncidentOrchestrator:
                 return False
 
             logger.info(f"Processing resolution for incident {incident_id}")
-            notes    = resolution_notes or "Auto-resolved by monitoring system"
+            # A hand resolution carries the administrator's note to the ticket; an automatic
+            # one (None) lets the ticket tool use its own recovery wording.
+            ticket_note = (f"Resolved by {resolved_by} in Axara AIOps: {resolution_notes}"
+                           if resolved_by and resolution_notes else resolution_notes)
 
             provider, ticket = self._ticketing(incident)
             if provider is None:
                 logger.info(f"Ticket resolve skipped for incident {incident_id}: "
                             f"no active ticket provider '{self._get_itsm_provider(incident)}'")
             elif ticket:
-                provider.resolve(ticket, notes)
+                ok = False
+                try:
+                    ok = bool(provider.resolve(ticket, ticket_note))
+                except Exception as e:
+                    logger.error(f"Ticket {ticket} not resolved for incident {incident_id}: {e}")
+                if not ok:
+                    self._note_ticket_failure(incident_id, ticket)
 
             # Send resolution notifications
             self._send_resolution_notifications(incident)
@@ -229,6 +246,24 @@ class IncidentOrchestrator:
             logger.error(f"Failed to process resolution for {incident_id}: {e}")
             return False
     
+    def _note_ticket_failure(self, incident_id: str, ticket: str) -> None:
+        """Comment on the incident that its ticket could not be resolved.
+
+        Args:
+            incident_id: Incident id.
+            ticket: Ticket reference.
+        """
+        try:
+            from axara.community.database.models import IncidentComment
+            self.db.add(IncidentComment(
+                incident_id=incident_id, comment_type="system", created_by="orchestrator",
+                content=(f"The ticket {ticket} could not be updated: resolve it in the ticketing tool "
+                         "and add the resolution note there.")))
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            logger.warning(f"Could not record the ticket failure on incident {incident_id}", exc_info=True)
+
     def process_recheck_comment(self, incident_id: str) -> bool:
         """
         Post the most recent DB comment (written by state_machine) to the

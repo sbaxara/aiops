@@ -6,7 +6,7 @@ Full CRUD + resolution + comments for the dashboard and external consumers.
 """
 from fastapi import APIRouter, HTTPException, Depends, Query, BackgroundTasks, UploadFile, File
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import desc
 from typing import Optional, List, Any, Dict
@@ -17,6 +17,9 @@ from axara.community.database import SessionLocal
 from axara.community.database.models import Incident, IncidentComment, Application, Server
 from axara.community.database.repositories.incident_repo import IncidentRepository
 from axara.community.api.guards import require_function
+from axara.community.api.routes.auth import require_admin
+from axara.community.database.models import User
+from axara.community.processing.deduplicator import ACTIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -102,8 +105,8 @@ class IncidentUpdate(BaseModel):
 
 
 class ResolveRequest(BaseModel):
-    """Request to resolve an incident, with optional resolution notes."""
-    resolution_notes: Optional[str] = None
+    """Request to resolve an incident by hand: the resolution note is required."""
+    resolution_notes: str = Field(..., min_length=10, max_length=4000)
 
 
 class CommentCreate(BaseModel):
@@ -323,7 +326,11 @@ def update_incident(
     body: IncidentUpdate,
     db: Session = Depends(get_db),
 ):
-    """Update incident status, assignee or severity."""
+    """Update incident status, assignee or severity. Resolving or closing goes through
+    POST /{id}/resolve (admin, with a resolution note) so the ticket and memory follow."""
+    if body.status in ("resolved", "closed"):
+        raise HTTPException(status_code=400,
+                            detail="Use POST /incidents/{id}/resolve (with a resolution note) to resolve an incident")
     try:
         incident = _load(incident_id, db)
         updates  = {k: v for k, v in body.model_dump().items() if v is not None}
@@ -353,29 +360,36 @@ def resolve_incident(
     body: ResolveRequest,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
+    user: User = Depends(require_admin),
 ):
+    """Resolve an open incident by hand (administrators only, with a resolution note).
+
+    The note is kept as the incident's resolution notes and in a comment naming the
+    administrator; in the background it goes to the ITSM ticket (which is resolved) and to
+    the similar-incident memory. The request itself is recorded in the audit log.
     """
-    Mark an incident as resolved and trigger ITSM resolution + RAG storage.
-    """
+    note = body.resolution_notes.strip()
+    if len(note) < 10:
+        raise HTTPException(status_code=422, detail="The resolution note needs at least 10 characters")
     try:
         incident = _load(incident_id, db)
 
-        if incident.status == "resolved":
-            return _enrich(incident, db)
+        if incident.status not in ACTIVE_STATUSES:
+            raise HTTPException(status_code=409, detail=f"Incident is already {incident.status}")
 
-        incident.status      = "resolved"
-        incident.resolved_at = datetime.utcnow()
-        incident.updated_at  = datetime.utcnow()
-        if body.resolution_notes and body.resolution_notes.strip():
-            incident.resolution_notes = body.resolution_notes.strip()
+        now = datetime.utcnow()
+        incident.status           = "resolved"
+        incident.resolved_at      = now
+        incident.updated_at       = now
+        incident.resolution_notes = note
+        db.add(IncidentComment(incident_id=incident.id, comment_type="resolution",
+                               created_by=user.username, content=f"Resolved by {user.username}: {note}"))
         db.commit()
         db.refresh(incident)
 
-        logger.info(f"Resolved incident {incident_id}")
+        logger.info(f"Incident {incident_id} resolved by {user.username}")
 
-        background_tasks.add_task(
-            _run_resolution, incident_id, body.resolution_notes
-        )
+        background_tasks.add_task(_run_resolution, incident_id, note, user.username)
 
         return _enrich(_load(incident_id, db), db)
 
@@ -534,13 +548,19 @@ def _run_orchestrator(incident_id: str, monitor_config_id: Optional[str]):
         db.close()
 
 
-def _run_resolution(incident_id: str, resolution_notes: Optional[str]):
-    """Run in background thread — opens its own DB session."""
+def _run_resolution(incident_id: str, resolution_notes: Optional[str], resolved_by: Optional[str] = None):
+    """Run in background thread — opens its own DB session.
+
+    Args:
+        incident_id: The resolved incident.
+        resolution_notes: The administrator's note.
+        resolved_by: The administrator's user name.
+    """
     from axara.community.database import SessionLocal
     from axara.community.incident_management.orchestrator import IncidentOrchestrator
     db = SessionLocal()
     try:
-        IncidentOrchestrator(db).process_resolution(incident_id, resolution_notes)
+        IncidentOrchestrator(db).process_resolution(incident_id, resolution_notes, resolved_by=resolved_by)
     except Exception as e:
         logger.error(f"Background resolution failed for {incident_id}: {e}", exc_info=True)
     finally:
