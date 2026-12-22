@@ -4,6 +4,7 @@
 #
 # One-shot environment bootstrap for the AIOps monitoring server.
 #   - ensures .env exists and has strong SECRET_KEY / MASTER_ENCRYPTION_KEY
+#   - builds the images from the current code (so the schema matches it)
 #   - creates a self-signed TLS certificate when certs/server.crt is missing
 #   - brings up datastores, waits for Postgres
 #   - applies the database migrations (python manage.py migrate)
@@ -32,6 +33,10 @@ if [ -z "${ADMIN_PASSWORD:-}" ]; then
   [ -n "$ADMIN_PASSWORD" ] || { echo "ERROR: admin password required"; exit 1; }
 fi
 export ADMIN_USERNAME ADMIN_EMAIL ADMIN_PASSWORD ADMIN_RESET_PASSWORD="${ADMIN_RESET_PASSWORD:-}"
+
+# --- build the images first, so migrations always come from the current code --
+echo "Building images (cached when nothing changed)…"
+docker compose build
 
 # --- TLS certificate (self-signed unless you supply certs/server.crt + .key) --
 if [ ! -f certs/server.crt ] || [ ! -f certs/server.key ]; then

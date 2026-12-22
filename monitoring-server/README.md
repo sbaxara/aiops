@@ -75,13 +75,21 @@ set COMPOSE_FILE=docker-compose.yml;docker-compose.cpu.yml        # Windows
 
 1. creates `monitoring-server/.env` from `.env.example` with a random `SECRET_KEY`,
    `MASTER_ENCRYPTION_KEY` and `DB_PASSWORD`, readable only by its owner;
-2. builds the server image and creates a **self-signed TLS certificate** in
+2. builds the images from the current code (cached when nothing changed) and creates a
+   **self-signed TLS certificate** in
    `monitoring-server/certs/` if none is there (set `CERT_HOSTS=myserver,myserver.corp.local`
    first to choose the host names);
 3. starts PostgreSQL, ChromaDB and Ollama and waits for the database;
 4. creates the database schema (`python manage.py migrate`) and the first admin
    (`python manage.py seed-admin`; set `ADMIN_USERNAME` / `ADMIN_PASSWORD` to skip the prompt);
 5. starts everything.
+
+The server also checks the database schema every time it starts. A database with every
+migration applied is left alone; a new database, or one missing migrations, gets only the
+missing ones, applied by one worker while the others wait. The server never runs against an
+out-of-date schema: if a migration fails, it does not start and the log says why. To apply
+migrations only by hand, set `AXARA_AUTO_MIGRATE=0` in `.env`; the server then refuses to
+start while migrations are missing and names the command to run.
 
 Then open **https://&lt;server&gt;/** and sign in as `admin`. The browser warns about the
 self-signed certificate until you replace it (see [TLS certificate](#tls-certificate)).
@@ -208,7 +216,7 @@ docker compose up -d
 ```
 
 Take a database backup first. `manage.py migrate` applies any schema changes the new version
-brings.
+brings; if you skip it, the server applies them when it starts (unless `AXARA_AUTO_MIGRATE=0`).
 
 ## Uninstall
 

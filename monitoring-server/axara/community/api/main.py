@@ -170,6 +170,23 @@ for _entry in _registry.routers():
 
 
 @app.on_event("startup")
+async def _ensure_schema():
+    """Bring the database schema up to date before anything reads it (missing revisions only).
+
+    A database that cannot be brought up to date stops the server from starting.
+    """
+    from axara.community.database import migrate
+    if not os.getenv("DATABASE_URL", "").strip():
+        logging.getLogger(__name__).warning("DATABASE_URL is not set; schema check skipped")
+        return
+    try:
+        migrate.ensure_schema(registry=_registry)
+    except Exception as e:
+        logging.getLogger(__name__).critical(f"Database schema check failed, not starting: {e}")
+        raise
+
+
+@app.on_event("startup")
 async def _load_platform_config():
     """Load the saved server settings into the in-memory cache before any plugin starts."""
     try:

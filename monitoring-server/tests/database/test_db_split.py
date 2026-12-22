@@ -224,3 +224,54 @@ def test_pg_audit_log_stays_append_only(pg):
     with pytest.raises(Exception, match="append-only"):
         with pg.begin() as c:
             c.execute(text("DELETE FROM audit_log"))
+
+
+# ------------------------------------------------------------------ start-up schema check
+
+@needs_pg
+def test_pg_startup_schema_check_applies_only_what_is_missing(pg):
+    """A new database gets every revision once; a current one is left alone; with the automatic
+    step off, a database missing revisions stops the server with the command to run."""
+    reg = Registry()
+    with pytest.raises(migrate.PendingMigrationsError, match="manage.py migrate"):
+        migrate.ensure_schema(PG_URL, reg, auto=False)
+    assert _tables(pg) == set()
+    applied = migrate.ensure_schema(PG_URL, reg, auto=True)
+    assert applied and applied[0] == "v32_core_base" and migrate.pending_revisions(PG_URL, reg) == []
+    assert _tables(pg) - {"alembic_version"} == CORE_TABLES
+    assert migrate.ensure_schema(PG_URL, reg, auto=False) == []            # current: nothing to do
+    with pg.begin() as c:                                                  # one revision behind
+        head = c.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        assert head == applied[-1]
+        c.execute(text("ALTER TABLE incidents DROP COLUMN failure_count"))
+        c.execute(text("ALTER TABLE incidents DROP COLUMN last_failure_at"))
+        c.execute(text("UPDATE alembic_version SET version_num = :r"), {"r": applied[-2]})
+    assert migrate.pending_revisions(PG_URL, reg) == [applied[-1]]
+    assert migrate.ensure_schema(PG_URL, reg, auto=True) == [applied[-1]]
+    assert "failure_count" in {c["name"] for c in inspect(pg).get_columns("incidents")}
+
+
+@needs_pg
+def test_pg_startup_schema_check_with_workers_starting_together(pg):
+    """Workers starting at the same time migrate once between them (advisory lock)."""
+    import threading
+    reg, results, errors = Registry(), [], []
+
+    def worker():
+        """One server worker starting up."""
+        try:
+            results.append(migrate.ensure_schema(PG_URL, reg, auto=True))
+        except Exception as e:                                             # pragma: no cover
+            errors.append(e)
+    threads = [threading.Thread(target=worker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(120)
+    assert not errors
+    assert sum(1 for r in results if r) == 1 and migrate.pending_revisions(PG_URL, reg) == []
+
+
+def test_startup_schema_check_skips_other_databases():
+    """Development and test databases other than PostgreSQL are not checked."""
+    assert migrate.ensure_schema("sqlite:////tmp/x.db", Registry(), auto=False) == []

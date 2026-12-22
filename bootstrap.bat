@@ -4,6 +4,7 @@ rem SPDX-License-Identifier: AGPL-3.0-or-later
 setlocal enabledelayedexpansion
 rem One-shot environment bootstrap (Windows). Windows twin of bootstrap.sh:
 rem   - ensures .env + strong SECRET_KEY / MASTER_ENCRYPTION_KEY
+rem   - builds the images from the current code (so the schema matches it)
 rem   - creates a self-signed TLS certificate when certs\server.crt is missing
 rem   - brings up datastores, waits for Postgres
 rem   - applies migrations (python manage.py migrate) + seeds the first admin
@@ -17,6 +18,10 @@ docker compose version >nul 2>&1 || (echo ERROR: docker compose v2 required & ex
 
 rem --- .env + secrets (shared helper) ---
 python ensure_env.py || (echo ERROR: ensure_env.py failed & exit /b 1)
+
+rem --- build the images first, so migrations always come from the current code ---
+echo Building images (cached when nothing changed)...
+docker compose build || exit /b 1
 
 rem --- admin credentials ---
 if "%ADMIN_USERNAME%"=="" set "ADMIN_USERNAME=admin"

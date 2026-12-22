@@ -11,6 +11,12 @@ only knows the core folder, so the server runs migrations through this module
 A database created before v3.2 carries a revision of the old single chain. v3.2 starts
 from a fresh baseline with no upgrade path, so such a database is refused with a clear
 message instead of failing halfway through a migration.
+
+The server also checks the schema when it starts (ensure_schema): a database with every
+revision applied is left alone; a new database, or one missing revisions, gets only the
+missing ones, applied by one worker under a PostgreSQL advisory lock while the others wait.
+A server never runs against an out-of-date schema. AXARA_AUTO_MIGRATE=0 turns the automatic
+step off: the server then refuses to start and names the command to run.
 """
 import logging
 import os
@@ -19,6 +25,7 @@ from typing import List, Optional
 
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect, text
 
 import axara.community
@@ -39,8 +46,16 @@ LEGACY_REVISIONS = frozenset({
 })
 
 
+# PostgreSQL advisory lock key for start-up migrations (one worker migrates, the rest wait).
+MIGRATION_LOCK_KEY = 0x4158_4D47
+
+
 class LegacySchemaError(RuntimeError):
     """The database was created by a version before v3.2 and cannot be upgraded."""
+
+
+class PendingMigrationsError(RuntimeError):
+    """The database is missing revisions and automatic migration is turned off."""
 
 
 def database_url() -> str:
@@ -147,6 +162,85 @@ def upgrade(url: Optional[str] = None, registry=None) -> None:
     cfg = alembic_config(url, registry)
     logger.info("migrating: %s", cfg.get_main_option("version_locations"))
     command.upgrade(cfg, "heads")
+
+
+def pending_revisions(url: str, registry=None) -> List[str]:
+    """Revisions of the core and plugin branches not yet applied to the database.
+
+    Args:
+        url: Database URL.
+        registry: Plugin registry; the server's registry when None.
+
+    Returns:
+        Revision ids, oldest first (every revision for a new database; empty when current).
+    """
+    script = ScriptDirectory.from_config(alembic_config(url, registry))
+    current = tuple(stored_revisions(url))
+    applied = {r.revision for r in script.iterate_revisions(current, "base")} if current else set()
+    return [r.revision for r in reversed(list(script.walk_revisions())) if r.revision not in applied]
+
+
+def _auto_migrate() -> bool:
+    """Whether start-up may apply missing migrations (AXARA_AUTO_MIGRATE, default on).
+
+    Returns:
+        False only for 0, false, no or off.
+    """
+    return os.getenv("AXARA_AUTO_MIGRATE", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def ensure_schema(url: Optional[str] = None, registry=None, auto: Optional[bool] = None) -> List[str]:
+    """Make sure the database schema is current before the server serves requests.
+
+    Leaves a current database alone. Otherwise takes a PostgreSQL advisory lock (workers
+    starting together wait for each other), checks again and applies only what is still
+    missing. Other databases than PostgreSQL (development and tests) are not checked.
+
+    Args:
+        url: Database URL; DATABASE_URL when None.
+        registry: Plugin registry; the server's registry when None.
+        auto: Apply missing migrations; AXARA_AUTO_MIGRATE when None.
+
+    Returns:
+        The revisions this call applied (empty when the schema was current).
+
+    Raises:
+        LegacySchemaError: when the database predates v3.2.
+        PendingMigrationsError: when revisions are missing and automatic migration is off.
+        Exception: when a migration fails (the server must not start).
+    """
+    url = url or database_url()
+    if not url.startswith("postgresql"):
+        logger.debug("schema check skipped for a non-PostgreSQL database")
+        return []
+    check_not_legacy(url)
+    missing = pending_revisions(url, registry)
+    if not missing:
+        logger.info("Database schema is up to date.")
+        return []
+    if not (_auto_migrate() if auto is None else auto):
+        raise PendingMigrationsError(
+            f"The database is missing {len(missing)} migration(s) ({', '.join(missing)}) and "
+            "AXARA_AUTO_MIGRATE is off. Run: docker compose run --rm monitoring-server "
+            "python manage.py migrate")
+    engine = create_engine(url)
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT pg_advisory_lock(:k)"), {"k": MIGRATION_LOCK_KEY})
+            conn.commit()
+            try:
+                missing = pending_revisions(url, registry)    # another worker may have done it
+                if missing:
+                    logger.warning("Database schema: applying %d missing migration(s): %s",
+                                   len(missing), ", ".join(missing))
+                    upgrade(url, registry)
+                    logger.info("Database schema is up to date.")
+                return missing
+            finally:
+                conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": MIGRATION_LOCK_KEY})
+                conn.commit()
+    finally:
+        engine.dispose()
 
 
 def main() -> int:
