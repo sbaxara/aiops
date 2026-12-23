@@ -34,7 +34,7 @@ ENV HF_HUB_OFFLINE=1
 # ---------------------------------------------------------------- compile stage
 FROM runtime AS compile
 ARG COMPILE=0
-ARG NUITKA_VERSION=4.4.3
+ARG NUITKA_VERSION=4.4.4
 # Nuitka needs the C library headers (only when compiling; the final image is unchanged).
 RUN if [ "$COMPILE" = "1" ]; then \
         apt-get update \

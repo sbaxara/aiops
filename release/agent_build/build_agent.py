@@ -43,7 +43,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 AGENT = ROOT / "monitoring-agent"
 MONITORS = AGENT / "axara" / "agent" / "monitors"
-NUITKA = "nuitka==4.4.3"
+NUITKA = "nuitka==4.4.4"
 BUILD_PYTHON = "3.12"                                   # the agent's embedded Python
 MANYLINUX_IMAGE = "quay.io/pypa/manylinux2014_x86_64"
 LINUX_IMAGE_TAG = "axara/agent-builder:manylinux2014-py312"
