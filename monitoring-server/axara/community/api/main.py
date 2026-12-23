@@ -66,8 +66,9 @@ app = FastAPI(
     openapi_url="/openapi.json" if _API_DOCS else None,
 )
 
-# Serve swagger-ui assets from local static directory
-app.mount("/static", StaticFiles(directory="/app/static"), name="static")
+# Serve swagger-ui assets from local static directory (/app/static in the image; the
+# pre-build checks point AXARA_STATIC_DIR at monitoring-server/static to run the tests on a host)
+app.mount("/static", StaticFiles(directory=os.getenv("AXARA_STATIC_DIR", "/app/static")), name="static")
 
 @app.on_event("startup")
 async def _reapply_uvicorn_logging():
