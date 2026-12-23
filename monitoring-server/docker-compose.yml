@@ -95,30 +95,6 @@ services:
     environment:
       OLLAMA_HOST: ollama:11434
 
-# Web Chat Interface for Ollama
-  # Dev/optional only: starts only when COMPOSE_PROFILES includes "webui" (set in .env).
-  # Not in offline bundles unless built with --include-open-webui. Runs WITHOUT auth.
-  open-webui:
-    profiles: ["webui"]
-    image: ghcr.io/open-webui/open-webui:main
-    pull_policy: if_not_present
-    container_name: monitoring-open-webui
-    logging: *default-logging
-    depends_on:
-      - ollama
-    ports:
-      - "3000:8080"  # Exposes the web interface on host port 3000
-    volumes:
-      - ./data/open-webui:/app/backend/data
-    environment:
-      # Instruct Open WebUI to communicate with Ollama inside the network
-      - OLLAMA_BASE_URL=http://ollama:11434
-      # Optional: Disable user registration if this is strictly for local use
-      - WEBUI_AUTH=false 
-    networks:
-      - monitoring-network
-    restart: unless-stopped
-
   # Central Monitoring Server
   monitoring-server:
     # Stable name so the offline installer can load a pre-built image instead of rebuilding.

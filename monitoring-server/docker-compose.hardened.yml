@@ -5,8 +5,7 @@
 #
 # Internal services stop publishing host ports; they stay reachable on the internal
 # compose network only. Postgres, ChromaDB and Ollama have no authentication of their
-# own, and Open WebUI runs with WEBUI_AUTH=false, so none of them may be exposed
-# beyond the host. Still published: 443/80 (dashboard + API proxy) and 9090 (agents).
+# own, so none of them may be exposed beyond the host. Still published: 443/80 (dashboard + API proxy) and 9090 (agents).
 #
 # Requires Docker Compose >= 2.24 (the !reset tag).
 services:
@@ -15,6 +14,4 @@ services:
   chromadb:
     ports: !reset []
   ollama:
-    ports: !reset []
-  open-webui:
     ports: !reset []
