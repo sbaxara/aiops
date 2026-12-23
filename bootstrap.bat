@@ -4,7 +4,7 @@ rem SPDX-License-Identifier: AGPL-3.0-or-later
 setlocal enabledelayedexpansion
 rem One-shot environment bootstrap (Windows). Windows twin of bootstrap.sh:
 rem   - ensures .env + strong SECRET_KEY / MASTER_ENCRYPTION_KEY
-rem   - builds the images from the current code (so the schema matches it)
+rem   - builds the images from the current code when run from a source tree
 rem   - creates a self-signed TLS certificate when certs\server.crt is missing
 rem   - brings up datastores, waits for Postgres
 rem   - applies migrations (python manage.py migrate) + seeds the first admin
@@ -20,8 +20,17 @@ rem --- .env + secrets (shared helper) ---
 python ensure_env.py || (echo ERROR: ensure_env.py failed & exit /b 1)
 
 rem --- build the images first, so migrations always come from the current code ---
-echo Building images (cached when nothing changed)...
-docker compose build || exit /b 1
+rem     Only from a source tree: an installed bundle ships ready images and no source.
+set "AXARA_BUILD=1"
+if not exist "Dockerfile" set "AXARA_BUILD=0"
+if not exist "dashboard\package.json" set "AXARA_BUILD=0"
+if "%AXARA_SKIP_BUILD%"=="1" set "AXARA_BUILD=0"
+if "%AXARA_BUILD%"=="1" (
+  echo Building images ^(cached when nothing changed^)...
+  docker compose build || exit /b 1
+) else (
+  echo Using the installed images ^(no source to build from^).
+)
 
 rem --- admin credentials ---
 if "%ADMIN_USERNAME%"=="" set "ADMIN_USERNAME=admin"

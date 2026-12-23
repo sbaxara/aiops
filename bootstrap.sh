@@ -4,7 +4,8 @@
 #
 # One-shot environment bootstrap for the AIOps monitoring server.
 #   - ensures .env exists and has strong SECRET_KEY / MASTER_ENCRYPTION_KEY
-#   - builds the images from the current code (so the schema matches it)
+#   - builds the images from the current code when run from a source tree (an
+#     installed bundle uses its ready images)
 #   - creates a self-signed TLS certificate when certs/server.crt is missing
 #   - brings up datastores, waits for Postgres
 #   - applies the database migrations (python manage.py migrate)
@@ -35,8 +36,13 @@ fi
 export ADMIN_USERNAME ADMIN_EMAIL ADMIN_PASSWORD ADMIN_RESET_PASSWORD="${ADMIN_RESET_PASSWORD:-}"
 
 # --- build the images first, so migrations always come from the current code --
-echo "Building images (cached when nothing changed)…"
-docker compose build
+#     Only from a source tree: an installed bundle ships ready images and no source.
+if [ -f Dockerfile ] && [ -f dashboard/package.json ] && [ "${AXARA_SKIP_BUILD:-0}" != "1" ]; then
+  echo "Building images (cached when nothing changed)…"
+  docker compose build
+else
+  echo "Using the installed images (no source to build from)."
+fi
 
 # --- TLS certificate (self-signed unless you supply certs/server.crt + .key) --
 if [ ! -f certs/server.crt ] || [ ! -f certs/server.key ]; then
