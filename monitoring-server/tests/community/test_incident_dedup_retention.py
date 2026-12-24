@@ -69,7 +69,8 @@ def test_daily_log_files_and_prune(tmp_path):
         (tmp_path / f"server-{(today - dt.timedelta(days=d)).isoformat()}.log").write_text("x")
     old = tmp_path / "server.log.3"
     old.write_text("x")
-    os.utime(old, (0, 0))
+    month_ago = dt.datetime.now().timestamp() - 30 * 86400  # not 1970: FAT/exFAT start in 1980
+    os.utime(old, (month_ago, month_ago))
     (tmp_path / "server.log").write_text("recent")
     (tmp_path / "other-2000-01-01.log").write_text("x")
     deleted = daily_log.prune(tmp_path, "server", 3, today=today)

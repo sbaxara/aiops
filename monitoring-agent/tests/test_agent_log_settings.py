@@ -28,7 +28,8 @@ def test_apply_sets_retention_and_prunes(tmp_path, monkeypatch):
         (tmp_path / f"agent-{(today - dt.timedelta(days=d)).isoformat()}.log").write_text("x")
     old = tmp_path / "agent.log.2"                     # left by the size-based rotation
     old.write_text("x")
-    os.utime(old, (0, 0))
+    month_ago = dt.datetime.now().timestamp() - 30 * 86400  # not 1970: FAT/exFAT start in 1980
+    os.utime(old, (month_ago, month_ago))
     for bad in (None, {}, {"log_retention_days": "x"}, {"log_retention_days": True}):
         ags.apply(bad)
     assert ags.log_days() == 14 and len(_files(tmp_path)) == 7
