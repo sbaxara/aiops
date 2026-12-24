@@ -1,18 +1,19 @@
 # Copyright (c) 2026 Axara Pty Ltd.
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Community baseline schema (v3.2).
+"""Community baseline schema.
 
-Revision ID: v32_core_base
+Revision ID: core_base_community
 Revises: (none - first revision of the core branch)
-Create Date: 2026-11-22
+Create Date: 2026-12-25
 
-Fresh baseline for the open-core split. It replaces the twelve v3.0/v3.1 migrations;
-there is no upgrade path from a v3.1 database (database.migrate refuses one).
+The whole Community schema in one revision. It replaces the earlier versioned migrations
+(25 Dec 2026); a database stamped with one of those (database.migrate.SUPERSEDED_REVISIONS)
+or with a pre-v3.2 revision is refused and must be installed fresh.
 
 Creates every Community table: applications, servers, monitors, metrics and their state,
-incidents and comments, maintenance windows, users, platform config, API keys, agent
-enrolment tokens, and the append-only audit log with the
-triggers that block UPDATE, DELETE and TRUNCATE on it.
+incidents (with the failure count and last failure time used for deduplication) and
+comments, maintenance windows, users, platform config, API keys, agent enrolment tokens, and
+the append-only audit log with the triggers that block UPDATE, DELETE and TRUNCATE on it.
 
 Incidents carry one generic ticket reference (ticket_provider + ticket_ref) used by
 whichever ITSM provider the application is set to. Plugins keep their own tables in
@@ -25,7 +26,7 @@ import sqlalchemy as sa
 from sqlalchemy import Text
 from sqlalchemy.dialects import postgresql
 
-revision: str = 'v32_core_base'
+revision: str = 'core_base_community'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = ('core',)
 depends_on: Union[str, Sequence[str], None] = None
@@ -203,6 +204,8 @@ def upgrade() -> None:
     sa.Column('llm_analysis_data', postgresql.JSONB(astext_type=Text()), nullable=True),
     sa.Column('ticket_provider', sa.VARCHAR(length=30), nullable=True),
     sa.Column('ticket_ref', sa.VARCHAR(length=100), nullable=True),
+    sa.Column('failure_count', sa.Integer(), server_default='1', nullable=False),
+    sa.Column('last_failure_at', sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['application_id'], ['applications.id'], name='incidents_application_id_fkey'),
     sa.ForeignKeyConstraint(['monitor_config_id'], ['monitor_configs.id'], name='fk_incidents_monitor_config', ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['server_id'], ['servers.id'], name='incidents_server_id_fkey'),

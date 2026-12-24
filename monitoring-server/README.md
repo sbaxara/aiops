@@ -217,6 +217,9 @@ docker compose up -d
 
 Take a database backup first. `manage.py migrate` applies any schema changes the new version
 brings; if you skip it, the server applies them when it starts (unless `AXARA_AUTO_MIGRATE=0`).
+A database created by a build from before 25 Dec 2026 (whose schema history was since replaced
+by a single baseline) or before v3.2 cannot be upgraded: the server stops and says so; back up
+what you need and install into a new, empty database.
 
 ## Uninstall
 

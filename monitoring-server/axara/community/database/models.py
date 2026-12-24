@@ -8,7 +8,7 @@ nothing here points at them. The schema itself is created by the migrations
 """
 from sqlalchemy import (
     Column, String, Integer, BigInteger, Float, Boolean, DateTime,
-    Text, ForeignKey, Index, JSON, UniqueConstraint
+    Text, ForeignKey, Index, JSON, UniqueConstraint, func
 )
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.ext.declarative import declarative_base
@@ -75,6 +75,8 @@ class Server(Base):
     monitor_configs = relationship("MonitorConfig", back_populates="server")
     metrics = relationship("Metric", back_populates="server")
     incidents = relationship("Incident", back_populates="server")
+
+    __table_args__ = (Index('idx_servers_status', 'status'),)
 
 
 class ApplicationServer(Base):
@@ -288,7 +290,7 @@ class MaintenanceWindow(Base):
     end_time = Column(DateTime(timezone=True), nullable=False)
     description = Column(Text)
     # Renamed from suppress_alerts (Boolean). One of: 'incidents' | 'alerts' | 'both'.
-    suppress_type = Column(String(20), default='both')
+    suppress_type = Column(String(20), nullable=False, default='both')
     created_by = Column(String(255))
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
 
@@ -358,9 +360,9 @@ class AgentEnrolmentToken(Base):
     secret_hash = Column(String(64), nullable=False, unique=True)
     hint = Column(String(12), nullable=False)               # last characters, for identification
     max_uses = Column(Integer, nullable=False)
-    use_count = Column(Integer, nullable=False, default=0)
+    use_count = Column(Integer, nullable=False, default=0, server_default='0')
     created_by = Column(String(255), nullable=False)
-    created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow, server_default=func.now())
     expires_at = Column(DateTime(timezone=True), nullable=False)
     last_used_at = Column(DateTime(timezone=True))
     revoked_at = Column(DateTime(timezone=True))

@@ -45,13 +45,21 @@ LEGACY_REVISIONS = frozenset({
     "d0e1f2a3b4c5", "e1f2a3b4c5d6",
 })
 
+# Revisions of the v3.2 chain, replaced on 25 Dec 2026 by the single baselines
+# core_base_community and core_base_enterprise (same schema, new revision IDs).
+SUPERSEDED_REVISIONS = frozenset({
+    "v32_core_base", "v34_core_failures",
+    "v32_ent_base", "v33_ent_sre", "v34_ent_null_thresholds", "v35_ent_dca_changes",
+})
+
 
 # PostgreSQL advisory lock key for start-up migrations (one worker migrates, the rest wait).
 MIGRATION_LOCK_KEY = 0x4158_4D47
 
 
 class LegacySchemaError(RuntimeError):
-    """The database was created by a version before v3.2 and cannot be upgraded."""
+    """The database was created by an earlier build whose migration history is gone (before
+    v3.2, or the v3.2 chain replaced by the baselines) and cannot be upgraded."""
 
 
 class PendingMigrationsError(RuntimeError):
@@ -130,20 +138,28 @@ def stored_revisions(url: str) -> List[str]:
 
 
 def check_not_legacy(url: str) -> None:
-    """Refuse a database created before v3.2.
+    """Refuse a database whose revisions this build no longer has: created before v3.2, or by
+    a build from before the migrations were replaced by the single baselines.
 
     Args:
         url: Database URL.
 
     Raises:
-        LegacySchemaError: when the database is at a pre-v3.2 revision.
+        LegacySchemaError: when the database is at such a revision.
     """
-    old = sorted(set(stored_revisions(url)) & LEGACY_REVISIONS)
+    stored = set(stored_revisions(url))
+    old = sorted(stored & LEGACY_REVISIONS)
     if old:
         raise LegacySchemaError(
             f"This database was created by Axara AIOps before v3.2 (revision {', '.join(old)}). "
             "v3.2 starts from a new database schema and cannot upgrade it. Back up what you need, "
             "then install into a new, empty database.")
+    old = sorted(stored & SUPERSEDED_REVISIONS)
+    if old:
+        raise LegacySchemaError(
+            f"This database was created by an earlier Axara AIOps build (revision {', '.join(old)}), "
+            "whose database migrations have since been replaced by a single baseline. It cannot be "
+            "upgraded. Back up what you need, then install into a new, empty database.")
 
 
 def upgrade(url: Optional[str] = None, registry=None) -> None:

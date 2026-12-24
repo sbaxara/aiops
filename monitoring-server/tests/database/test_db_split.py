@@ -101,11 +101,10 @@ def test_core_tables_never_reference_plugin_tables():
 
 
 def test_core_migration_folder():
-    """The core folder holds the Community baseline, which creates exactly the core tables,
-    and later core migrations that only change them."""
+    """The core folder holds the single Community baseline, which creates exactly the core
+    tables."""
     core = sorted(p.name for p in migrate.CORE_VERSIONS.glob("*.py"))
-    assert core == ["v32_core_base_community_baseline.py", "v34_core_incident_failures.py"]
-    assert "create_table" not in (migrate.CORE_VERSIONS / core[1]).read_text()
+    assert core == ["core_base_community.py"]
     text_core = (migrate.CORE_VERSIONS / core[0]).read_text()
     assert "AGPL-3.0-or-later" in text_core
     import re
@@ -129,7 +128,8 @@ def test_alembic_config_has_no_password_and_escapes_percent():
 
 
 def test_legacy_database_refused(tmp_path):
-    """A database at a pre-3.2 revision is refused before anything runs; a new one is not."""
+    """A database at a pre-3.2 revision, or at a revision of the replaced v3.2 chain, is refused
+    before anything runs; a new one is not."""
     url = f"sqlite:///{tmp_path / 'old.sqlite'}"
     migrate.check_not_legacy(url)                                     # empty database: fine
     e = create_engine(url)
@@ -137,6 +137,10 @@ def test_legacy_database_refused(tmp_path):
         c.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)"))
         c.execute(text("INSERT INTO alembic_version VALUES ('e1f2a3b4c5d6')"))
     with pytest.raises(migrate.LegacySchemaError, match="before v3.2"):
+        migrate.upgrade(url, Registry())
+    with e.begin() as c:                              # the v3.2 chain replaced by the baselines
+        c.execute(text("UPDATE alembic_version SET version_num = 'v34_core_failures'"))
+    with pytest.raises(migrate.LegacySchemaError, match="replaced by a single baseline"):
         migrate.upgrade(url, Registry())
 
 
@@ -226,29 +230,44 @@ def test_pg_audit_log_stays_append_only(pg):
             c.execute(text("DELETE FROM audit_log"))
 
 
+def _model_drift(engine, tables):
+    """Differences between a migrated database and the models, for the given tables
+    (types and server defaults included); [] when they match exactly."""
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    def ours(obj, name, type_, reflected, compare_to):
+        """Only the given tables (other plugins' models may be imported in the same run)."""
+        t = name if type_ == "table" else getattr(getattr(obj, "table", None), "name", None)
+        return t in tables if t else True
+    with engine.connect() as c:
+        ctx = MigrationContext.configure(c, opts={"compare_type": True, "compare_server_default": True,
+                                                  "include_object": ours})
+        return compare_metadata(ctx, m.Base.metadata)
+
+
+@needs_pg
+def test_pg_core_baseline_matches_the_models(pg):
+    """The Community baseline creates exactly what the Community models describe."""
+    migrate.upgrade(PG_URL, Registry())
+    assert _model_drift(pg, CORE_TABLES) == []
+
+
 # ------------------------------------------------------------------ start-up schema check
 
 @needs_pg
 def test_pg_startup_schema_check_applies_only_what_is_missing(pg):
-    """A new database gets every revision once; a current one is left alone; with the automatic
+    """A new database gets the baseline once; a current one is left alone; with the automatic
     step off, a database missing revisions stops the server with the command to run."""
     reg = Registry()
     with pytest.raises(migrate.PendingMigrationsError, match="manage.py migrate"):
         migrate.ensure_schema(PG_URL, reg, auto=False)
     assert _tables(pg) == set()
     applied = migrate.ensure_schema(PG_URL, reg, auto=True)
-    assert applied and applied[0] == "v32_core_base" and migrate.pending_revisions(PG_URL, reg) == []
+    assert applied == ["core_base_community"] and migrate.pending_revisions(PG_URL, reg) == []
     assert _tables(pg) - {"alembic_version"} == CORE_TABLES
+    assert {"failure_count", "last_failure_at"} <= {c["name"] for c in inspect(pg).get_columns("incidents")}
     assert migrate.ensure_schema(PG_URL, reg, auto=False) == []            # current: nothing to do
-    with pg.begin() as c:                                                  # one revision behind
-        head = c.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert head == applied[-1]
-        c.execute(text("ALTER TABLE incidents DROP COLUMN failure_count"))
-        c.execute(text("ALTER TABLE incidents DROP COLUMN last_failure_at"))
-        c.execute(text("UPDATE alembic_version SET version_num = :r"), {"r": applied[-2]})
-    assert migrate.pending_revisions(PG_URL, reg) == [applied[-1]]
-    assert migrate.ensure_schema(PG_URL, reg, auto=True) == [applied[-1]]
-    assert "failure_count" in {c["name"] for c in inspect(pg).get_columns("incidents")}
 
 
 @needs_pg
