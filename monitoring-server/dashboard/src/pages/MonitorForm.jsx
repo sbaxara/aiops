@@ -289,13 +289,24 @@ function UrlConfig({ value, onChange }) {
   );
 }
 
+// Default port of each database engine the agent can check.
+const DB_DEFAULT_PORTS = { postgres: 5432, mysql: 3306, mongodb: 27017 };
+
 // Settings of a database monitor (engine, connection, credentials).
 function DatabaseConfig({ value, onChange, subtype, onSubtype }) {
   const set = (k, v) => onChange({ ...value, [k]: v });
+  // Choosing an engine moves the port to that engine's default unless a custom port was set
+  const chooseEngine = (v) => {
+    onSubtype(v);
+    const p = value.port;
+    if (v && (!p || Object.values(DB_DEFAULT_PORTS).includes(p))) set('port', DB_DEFAULT_PORTS[v]);
+  };
   return (
     <div className="space-y-4">
       <Field label="Database Type" required>
-        <select className={selectCls} value={subtype ?? 'postgres'} onChange={e => onSubtype(e.target.value)}>
+        {/* No silent default: a monitor saved without an engine cannot be checked by the agent */}
+        <select className={selectCls} value={subtype ?? ''} onChange={e => chooseEngine(e.target.value || null)}>
+          <option value="" disabled>Select a database type</option>
           <option value="postgres">PostgreSQL</option>
           <option value="mysql">MySQL</option>
           <option value="mongodb">MongoDB</option>
@@ -310,7 +321,7 @@ function DatabaseConfig({ value, onChange, subtype, onSubtype }) {
             </Field>
             <Field label="Port">
               <input className={inputCls} type="number"
-                value={value.port ?? (subtype === 'mysql' ? 3306 : (subtype === 'mongodb' ? 27017 : 5432))}
+                value={value.port ?? DB_DEFAULT_PORTS[subtype]}
                 onChange={e => set('port', parseInt(e.target.value))} />
             </Field>
           </div>
@@ -726,6 +737,8 @@ function MonitorEditor() {
     if (!isEdit && !form.application_id) return setError('Application is required');
     if (form.type === 'url' && !form.config?.url?.trim())
       return setError('URL is required for URL monitors');
+    if (form.type === 'database' && !['postgres', 'mysql', 'mongodb'].includes(form.subtype))
+      return setError('Database type is required for database monitors');
 
     const payload = {
       ...(!isEdit && { application_id: form.application_id }),
