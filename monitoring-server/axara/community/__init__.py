@@ -6,4 +6,4 @@
 package and its subpackages belong to the Community edition.
 """
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"

@@ -7,4 +7,4 @@ with release/agent_build). `monitors` are plain Python scripts loaded from disk 
 core.monitor_loader, so the server can update them without reinstalling the agent.
 """
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
