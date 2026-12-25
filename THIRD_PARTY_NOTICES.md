@@ -189,7 +189,7 @@ of this repository.
 | websockets | 17.4 | BSD-3-Clause |
 | yarl | 1.25.1 | Apache-2.0 |
 
-## 4. Python packages — agent (17, including dependencies)
+## 4. Python packages — agent (22, including dependencies)
 
 | Package | Version | Licence |
 |---|---|---|
@@ -200,15 +200,20 @@ of this repository.
 | dnspython | 2.9.2 | ISC |
 | greenlet | 3.5.6 | MIT AND PSF-2.0 |
 | idna | 3.20 | BSD-3-Clause |
+| oracledb | 26.2.0 | UPL-1.0 OR Apache-2.0 |
 | playwright | 1.65.2 | Apache-2.0 |
 | psutil | 7.2.2 | BSD-3-Clause |
 | psycopg2-binary | 2.9.13 | GNU Library or Lesser General Public License (LGPL) |
 | pycparser | 3.12 | BSD-3-Clause |
 | pymongo | 4.20.1 | Apache-2.0 |
 | PyMySQL | 1.2.4 | MIT |
+| pyOpenSSL | 26.5.1 | Apache-2.0 |
+| python-tds | 1.17.1 | MIT |
 | pywin32 | 312 | PSF-2.0 (Windows only) |
 | PyYAML | 6.0.4 | MIT |
+| redis | 8.2.1 | MIT |
 | requests | 2.34.2 | Apache-2.0 |
+| typing_extensions | 4.16.0 | PSF-2.0 |
 | urllib3 | 2.8.0 | MIT |
 
 ## 5. JavaScript packages — dashboard (117 runtime packages, including dependencies)

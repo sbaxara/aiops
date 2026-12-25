@@ -290,7 +290,20 @@ function UrlConfig({ value, onChange }) {
 }
 
 // Default port of each database engine the agent can check.
-const DB_DEFAULT_PORTS = { postgres: 5432, mysql: 3306, mongodb: 27017 };
+const DB_DEFAULT_PORTS = { postgres: 5432, mysql: 3306, mongodb: 27017, redis: 6379, oracle: 1521, mssql: 1433 };
+// Engines whose check can connect over TLS (settings: tls, tls_trust_server_certificate, tls_ca_file).
+const DB_TLS_ENGINES = ['redis', 'oracle', 'mssql'];
+
+// A labelled checkbox bound to one boolean config key.
+function CheckField({ id, label, checked, onChange }) {
+  return (
+    <div className="flex items-center gap-3">
+      <input type="checkbox" id={id} checked={!!checked} onChange={e => onChange(e.target.checked)}
+        className="w-4 h-4 accent-blue-600" />
+      <label htmlFor={id} className="text-sm text-gray-300 cursor-pointer">{label}</label>
+    </div>
+  );
+}
 
 // Settings of a database monitor (engine, connection, credentials).
 function DatabaseConfig({ value, onChange, subtype, onSubtype }) {
@@ -301,6 +314,8 @@ function DatabaseConfig({ value, onChange, subtype, onSubtype }) {
     const p = value.port;
     if (v && (!p || Object.values(DB_DEFAULT_PORTS).includes(p))) set('port', DB_DEFAULT_PORTS[v]);
   };
+  const known = subtype in DB_DEFAULT_PORTS;
+  const namedInstance = subtype === 'mssql' && !!(value.instance || '').trim();
   return (
     <div className="space-y-4">
       <Field label="Database Type" required>
@@ -310,23 +325,33 @@ function DatabaseConfig({ value, onChange, subtype, onSubtype }) {
           <option value="postgres">PostgreSQL</option>
           <option value="mysql">MySQL</option>
           <option value="mongodb">MongoDB</option>
+          <option value="redis">Redis</option>
+          <option value="oracle">Oracle</option>
+          <option value="mssql">SQL Server</option>
         </select>
       </Field>
-      {(subtype === 'postgres' || subtype === 'mysql' || subtype === 'mongodb') ? (
+      {known ? (
         <>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Host" required>
               <input className={inputCls} value={value.host ?? 'localhost'}
                 onChange={e => set('host', e.target.value)} />
             </Field>
-            <Field label="Port">
-              <input className={inputCls} type="number"
+            <Field label="Port" hint={namedInstance ? 'Not used with a named instance (SQL Browser finds the port)' : undefined}>
+              <input className={inputCls} type="number" disabled={namedInstance}
                 value={value.port ?? DB_DEFAULT_PORTS[subtype]}
                 onChange={e => set('port', parseInt(e.target.value))} />
             </Field>
           </div>
+          {subtype === 'mssql' && (
+            <Field label="Instance Name" hint="Named instance such as SQLEXPRESS; leave empty for the default instance">
+              <input className={inputCls} value={value.instance ?? ''}
+                onChange={e => set('instance', e.target.value)} />
+            </Field>
+          )}
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Username">
+            <Field label={subtype === 'redis' ? 'Username (ACL, optional)' : 'Username'}
+                   hint={subtype === 'mssql' ? 'SQL Server login (Windows authentication is not supported)' : undefined}>
               <input className={inputCls} value={value.user ?? ''}
                 onChange={e => set('user', e.target.value)} />
             </Field>
@@ -335,10 +360,38 @@ function DatabaseConfig({ value, onChange, subtype, onSubtype }) {
                 onChange={e => set('password', e.target.value)} />
             </Field>
           </div>
-          <Field label="Database Name">
-            <input className={inputCls} value={value.database ?? ''}
-              onChange={e => set('database', e.target.value)} />
-          </Field>
+          {subtype === 'redis' ? (
+            <Field label="Database Number" hint="0-15">
+              <input className={inputCls} type="number" min={0} max={15} value={value.db_index ?? 0}
+                onChange={e => set('db_index', parseInt(e.target.value))} />
+            </Field>
+          ) : (
+            <Field label={subtype === 'oracle' ? 'Service Name' : (subtype === 'mssql' ? 'Database (optional)' : 'Database Name')}
+                   required={subtype === 'oracle'}
+                   hint={subtype === 'oracle' ? 'e.g. ORCLPDB1 (SID is not supported)' : undefined}>
+              <input className={inputCls} value={value.database ?? ''}
+                onChange={e => set('database', e.target.value)} />
+            </Field>
+          )}
+          {DB_TLS_ENGINES.includes(subtype) && (
+            <div className="space-y-3">
+              <CheckField id="db_tls" label={subtype === 'oracle' ? 'Use TLS (TCPS)' : 'Use TLS'}
+                checked={value.tls} onChange={v => set('tls', v)} />
+              {value.tls && (
+                <>
+                  <CheckField id="db_tls_trust" label="Trust the server certificate without checking it"
+                    checked={value.tls_trust_server_certificate}
+                    onChange={v => set('tls_trust_server_certificate', v)} />
+                  {!value.tls_trust_server_certificate && (
+                    <Field label="CA File on the Agent Host" hint="PEM bundle; leave empty to use the built-in public CA bundle">
+                      <input className={inputCls} value={value.tls_ca_file ?? ''}
+                        onChange={e => set('tls_ca_file', e.target.value)} />
+                    </Field>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </>
       ) : null}
       <Field label="Timeout (seconds)">
@@ -737,8 +790,10 @@ function MonitorEditor() {
     if (!isEdit && !form.application_id) return setError('Application is required');
     if (form.type === 'url' && !form.config?.url?.trim())
       return setError('URL is required for URL monitors');
-    if (form.type === 'database' && !['postgres', 'mysql', 'mongodb'].includes(form.subtype))
+    if (form.type === 'database' && !(form.subtype in DB_DEFAULT_PORTS))
       return setError('Database type is required for database monitors');
+    if (form.type === 'database' && form.subtype === 'oracle' && !form.config?.database?.trim())
+      return setError('Service name is required for Oracle monitors');
 
     const payload = {
       ...(!isEdit && { application_id: form.application_id }),

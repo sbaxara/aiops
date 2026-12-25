@@ -539,7 +539,8 @@ class MonitoringAgent:
             if cap not in capabilities:
                 capabilities.append(cap)
         for lib, cap in [("pymongo", "mongodb"), ("pymysql", "mysql"),
-                         ("psycopg2", "postgres")]:
+                         ("psycopg2", "postgres"), ("redis", "redis"),
+                         ("oracledb", "oracle"), ("pytds", "mssql")]:
             try:
                 __import__(lib)
                 capabilities.append(cap)

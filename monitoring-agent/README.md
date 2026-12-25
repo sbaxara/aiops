@@ -30,7 +30,7 @@ Licensed under the [GNU AGPL v3.0 or later](LICENSE).
 | `cpu`, `memory`, `disk`, `network` | Usage against warning and critical thresholds |
 | `url` | HTTP status, expected body text, response time |
 | `log` | Pattern matches in log files, with counts and context |
-| `database` | Connection and basic health (PostgreSQL, MySQL, MongoDB) |
+| `database` | Connection and basic health (PostgreSQL, MySQL, MongoDB, Redis, Oracle, SQL Server) |
 | `process` | Minimum number of matching processes |
 | `port` | A TCP port (IPv4 or IPv6) is listening, with the processes that own it |
 | `browser` | A scripted Playwright journey through a web application |

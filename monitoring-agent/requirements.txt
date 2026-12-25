@@ -10,6 +10,10 @@ cryptography==50.0.2     # SSL monitor certificate parsing
 pymongo==4.20.1          # MongoDB
 pymysql==1.2.4           # MySQL
 psycopg2-binary==2.9.13  # PostgreSQL
+redis==8.2.1             # Redis
+oracledb==26.2.0         # Oracle (thin mode: no Oracle client needed)
+python-tds==1.17.1       # SQL Server (pure Python)
+pyOpenSSL==26.5.1        # SQL Server TLS (python-tds)
 
 # Browser monitors
 playwright==1.65.2

@@ -98,7 +98,7 @@ class MonitorConfig(Base):
     id = Column(UUID(as_uuid=False), primary_key=True, default=generate_uuid)
     name = Column(String(255), nullable=False)
     type = Column(String(50), nullable=False)  # cpu, memory, disk, network, log, database
-    subtype = Column(String(50))  # For database: mongodb, mysql, postgres
+    subtype = Column(String(50))  # For database: mongodb, mysql, postgres, redis, oracle, mssql
     application_id = Column(UUID(as_uuid=False), ForeignKey('applications.id'))
     server_id = Column(UUID(as_uuid=False), ForeignKey('servers.id'))
     enabled = Column(Boolean, default=True)

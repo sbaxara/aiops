@@ -930,6 +930,42 @@ def _create_monitor_configs(
             }
         ))
 
+    # Database — Redis, Oracle and SQL Server Monitors (disabled until configured; the
+    # Community edition has no DCA to propose them). db_monitor.py reads host, port, user,
+    # password, timeout_seconds, tls, tls_trust_server_certificate, tls_ca_file, and per
+    # engine: db_index (Redis), database = service name (Oracle), instance / database (SQL Server).
+    for cap, name, port, extra in (
+            ('redis', 'Redis Monitor', 6379, {'db_index': 0}),
+            ('oracle', 'Oracle Monitor', 1521, {'database': ''}),           # service name, REQUIRED
+            ('mssql', 'SQL Server Monitor', 1433, {'database': '', 'instance': ''})):
+        if cap not in capabilities:
+            continue
+        configs.append(monitor_repo.find_or_create(
+            application_id=application.id,
+            server_id=server.id,
+            monitor_type='database',
+            defaults={
+                'name': name,
+                'subtype': cap,
+                'enabled': False,       # enable after setting config
+                'check_interval_seconds': 60,
+                'threshold_config': {
+                    'connection_time_ms': {'warning': 500, 'critical': 2000},
+                },
+                'consecutive_failures': 3,
+                'severity': 'critical',
+                'config': {
+                    'host':            'localhost',
+                    'port':            port,
+                    'user':            '',
+                    'password':        '',
+                    **extra,
+                    'tls':             False,
+                    'timeout_seconds': 10,
+                }
+            }
+        ))
+
     # SSL Certificate Monitor
     if 'ssl' in capabilities:
         configs.append(monitor_repo.find_or_create(

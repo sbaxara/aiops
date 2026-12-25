@@ -21,7 +21,7 @@ class MonitorRepository(BaseRepository):
     def find_or_create(self, application_id: str, server_id: str, monitor_type: str, defaults: dict):
         """Find existing monitor or create new one"""
         # Include subtype in lookup so that database monitors with different
-        # subtypes (mongodb, mysql, postgres) are treated as distinct records.
+        # subtypes (mongodb, mysql, postgres, redis, oracle, mssql) are treated as distinct records.
         subtype = defaults.get('subtype')
 
         query = self.db.query(MonitorConfig).filter(
