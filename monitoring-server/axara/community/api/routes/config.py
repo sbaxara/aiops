@@ -635,9 +635,14 @@ class MonitorConfigCreate(BaseModel):
     assignee_override:   Optional[str]  = None
 
 
+# Database engines the agent's database monitor can check (monitor_configs.subtype).
+DATABASE_SUBTYPES = ("postgres", "mysql", "mongodb", "redis", "oracle", "mssql")
+
+
 class MonitorConfigUpdate(BaseModel):
     """All fields optional — only provided fields are updated."""
     name:                Optional[str]  = None
+    subtype:             Optional[str]  = None   # database engine (DATABASE_SUBTYPES)
     enabled:             Optional[bool] = None
     check_interval_seconds: Optional[int] = None
     threshold_config:    Optional[Dict] = None
@@ -912,6 +917,10 @@ def update_monitor_config(
             raise HTTPException(status_code=409, detail="This monitor belongs to a removed agent and is archived")
 
         updates = {k: v for k, v in body.model_dump().items() if v is not None}
+        # The engine of a database monitor (the edit form sends it; it was ignored before
+        # 26 Dec 2026, so a monitor saved without one could never be given one)
+        if "subtype" in updates and monitor.type == "database" and updates["subtype"] not in DATABASE_SUBTYPES:
+            raise HTTPException(status_code=422, detail=f"Unknown database type: {updates['subtype']}")
         # Encrypt secrets in config at rest. A masked value returned from the UI
         # means "unchanged" — keep the stored (encrypted) secret instead of
         # overwriting it with the mask.

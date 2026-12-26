@@ -435,3 +435,27 @@ def test_default_monitors_enabled_at_registration(env):
     with env.Session() as db:
         on = {mc.type for mc in db.query(m.MonitorConfig).filter_by(server_id=sid, enabled=True)}
     assert on == {"cpu", "memory", "disk", "network", "ssl"}
+
+
+def test_editing_a_database_monitor_saves_its_engine(env, monkeypatch):
+    """PATCH saves the database engine (it was dropped, so a monitor without one stayed
+    unusable: the form showed PostgreSQL, the agent failed with 'Unknown database subtype:
+    None'); an unknown engine is refused."""
+    import base64
+    monkeypatch.setenv("MASTER_ENCRYPTION_KEY", base64.urlsafe_b64encode(os.urandom(32)).decode())
+    reg = _registered(env, "db01")
+    cpu = env.client.get(f"/api/v1/config/monitor-configs?server_id={reg['server_id']}").json()[0]
+    made = env.client.post("/api/v1/config/monitor-configs", json={
+        "application_id": cpu["application_id"], "server_id": reg["server_id"], "name": "mysql_db",
+        "type": "database", "enabled": False,
+        "config": {"host": "localhost", "port": 3306, "user": "", "password": ""}})
+    assert made.status_code in (200, 201), made.text
+    mid = made.json()["monitor_config_id"]
+    r = env.client.patch(f"/api/v1/config/monitor-configs/{mid}",
+                         json={"subtype": "mysql", "enabled": True,
+                               "config": {"host": "localhost", "port": 3306, "user": "mon", "password": "pw"}})
+    assert r.status_code == 200, r.text
+    got = [m for m in env.client.get(f"/api/v1/config/monitor-configs?server_id={reg['server_id']}").json()
+           if m["monitor_config_id"] == mid][0]
+    assert got["subtype"] == "mysql" and got["enabled"] is True
+    assert env.client.patch(f"/api/v1/config/monitor-configs/{mid}", json={"subtype": "db2"}).status_code == 422
