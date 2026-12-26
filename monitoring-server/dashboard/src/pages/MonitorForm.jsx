@@ -739,9 +739,12 @@ function MonitorEditor() {
         ...(TYPE_CONFIG_DEFAULTS[existingMonitor.type] ?? {}),
         ...(existingMonitor.config ?? {}),
       },
-      threshold_config:       existingMonitor.threshold_config
-                                ?? TYPE_THRESHOLD_DEFAULTS[existingMonitor.type]
-                                ?? {},
+      // Thresholds the editor shows as defaults are put in the form too, so saving stores
+      // what is on screen (a monitor saved with {} showed 500/2000 ms but kept no thresholds)
+      threshold_config:       {
+        ...(TYPE_THRESHOLD_DEFAULTS[existingMonitor.type] ?? {}),
+        ...(existingMonitor.threshold_config ?? {}),
+      },
     });
   }, [existingMonitor]);
 
