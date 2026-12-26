@@ -6,14 +6,15 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import {
-  Shield, Plus, Search, RefreshCw, Trash2, Edit,
+  Shield, Plus, Search, RefreshCw, Trash2, Edit, Archive,
   CheckCircle, XCircle, AlertTriangle, ChevronDown
 } from 'lucide-react';
 
 import { TYPE_LABELS, TypeBadge, SeverityBadge } from '../constants';
 
 // Enabled or disabled icon.
-function StatusIcon({ enabled }) {
+function StatusIcon({ enabled, archived }) {
+  if (archived) return <Archive size={15} className="text-gray-500" />;
   return enabled
     ? <CheckCircle size={15} className="text-green-400" />
     : <XCircle     size={15} className="text-gray-500"  />;
@@ -44,22 +45,27 @@ export default function Monitors() {
     return <span className="ml-1 text-blue-400">{sortDir === 'asc' ? '↑' : '↓'}</span>;
   };
 
-  // Fetch servers for filter dropdown
+  // Show the monitors of removed agents too (archived: read-only)
+  const [showArchived, setShowArchived] = useState(false);
+
+  // Fetch servers for filter dropdown (removed agents too when archived monitors are shown)
   const { data: servers = [] } = useQuery({
-    queryKey: ['servers-list'],
-    queryFn:  () => api.get('/agents/').then(r => r.data),
+    queryKey: ['servers-list', showArchived],
+    queryFn:  () => api.get('/agents/', { params: showArchived ? { include_decommissioned: true } : {} })
+                       .then(r => r.data),
   });
 
   const [filterServer, setFilterServer] = useState('');
 
   // Fetch monitors
   const { data: monitors = [], isLoading, refetch } = useQuery({
-    queryKey: ['monitor-configs', filterServer, filterType, filterEnabled],
+    queryKey: ['monitor-configs', filterServer, filterType, filterEnabled, showArchived],
     queryFn:  () => {
       const params = {};
       if (filterServer)  params.server_id = filterServer;
       if (filterType)    params.type      = filterType;
       if (filterEnabled !== '') params.enabled = filterEnabled === 'true';
+      if (showArchived)  params.include_archived = true;
       return api.get('/config/monitor-configs', { params }).then(r => r.data);
     },
   });
@@ -168,6 +174,13 @@ export default function Monitors() {
           <option value="true">Enabled</option>
           <option value="false">Disabled</option>
         </select>
+
+        {/* Archived monitors of removed agents */}
+        <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer select-none">
+          <input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)}
+            className="w-4 h-4 accent-blue-600" />
+          Show archived
+        </label>
       </div>
 
       {/* Table */}
@@ -203,15 +216,18 @@ export default function Monitors() {
               {filtered.map(m => (
                 <tr key={m.monitor_config_id}
                   onClick={() => navigate(`/monitors/${m.monitor_config_id}`)}
-                  className="border-b border-gray-700/50 hover:bg-gray-700/30
-                             cursor-pointer transition-colors last:border-0">
+                  title={m.archived_at ? 'Archived: its agent was removed (read-only)' : undefined}
+                  className={`border-b border-gray-700/50 hover:bg-gray-700/30
+                             cursor-pointer transition-colors last:border-0 ${m.archived_at ? 'opacity-60' : ''}`}>
                   <td className="px-4 py-3">
-                    <StatusIcon enabled={m.enabled} />
+                    <StatusIcon enabled={m.enabled} archived={!!m.archived_at} />
                   </td>
                   <td className="px-4 py-3">
                     <p className="text-sm font-medium text-white">{m.name}</p>
-                    {m.subtype && (
-                      <p className="text-xs text-gray-400 mt-0.5">{m.subtype}</p>
+                    {(m.subtype || m.archived_at) && (
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        {[m.subtype, m.archived_at && 'archived'].filter(Boolean).join(' · ')}
+                      </p>
                     )}
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-300">
@@ -230,7 +246,7 @@ export default function Monitors() {
                   </td>
                   {/* Admin actions */}
                   <td className="px-4 py-3">
-                    {isAdmin && (
+                    {isAdmin && !m.archived_at && (
                       <div className="flex items-center gap-2"
                         onClick={e => e.stopPropagation()}>
                         <button

@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import {
-  ArrowLeft, Edit, Trash2, CheckCircle, XCircle,
+  ArrowLeft, Edit, Trash2, CheckCircle, XCircle, Archive,
   AlertTriangle, Shield, Clock, RefreshCw
 } from 'lucide-react';
 
@@ -118,7 +118,7 @@ export default function MonitorDetail() {
             </p>
           </div>
         </div>
-        {isAdmin && (
+        {isAdmin && !monitor.archived_at && (
           <div className="flex items-center gap-2 shrink-0">
             <button onClick={() => navigate(`/monitors/${id}/edit`)}
               className="flex items-center gap-2 px-3 py-2 bg-gray-700 hover:bg-gray-600
@@ -133,6 +133,16 @@ export default function MonitorDetail() {
           </div>
         )}
       </div>
+
+      {monitor.archived_at && (
+        <div className="flex items-start gap-3 rounded-xl border border-gray-600 bg-gray-800/60 px-4 py-3 text-sm text-gray-300">
+          <Archive size={16} className="mt-0.5 text-gray-400" />
+          <div>
+            Archived on {new Date(monitor.archived_at).toLocaleString()}: its agent was removed. This monitor
+            no longer runs and is read-only; its past metrics and incidents are kept for reports.
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 

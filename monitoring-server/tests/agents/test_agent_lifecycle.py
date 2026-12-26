@@ -324,6 +324,7 @@ def test_agent_deregister_archives_monitors(env, monkeypatch):
     assert env.client.get(f"/api/v1/config/monitor-configs?server_id={sid}").json() == []
     all_m = env.client.get(f"/api/v1/config/monitor-configs?server_id={sid}&include_archived=true").json()
     assert len(all_m) == n_monitors
+    assert all(m["archived_at"] for m in all_m)          # the dashboard shows them as archived
     assert env.client.patch(f"/api/v1/config/monitor-configs/{all_m[0]['monitor_config_id']}",
                             json={"enabled": True}).status_code == 409
 

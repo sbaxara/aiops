@@ -660,7 +660,7 @@ def _monitor_to_dict(m: MonitorConfig, reveal: bool = False) -> Dict:
     (default, used for every API/UI response) masks them so plaintext never
     leaves the server to a browser."""
     _cfg = decrypt_config_secrets(m.config) if reveal else mask_config_secrets(m.config)
-    return {
+    out = {
         "monitor_config_id":    m.id,
         "application_id":       m.application_id,
         "server_id":            m.server_id,
@@ -677,6 +677,9 @@ def _monitor_to_dict(m: MonitorConfig, reveal: bool = False) -> Dict:
         "created_at":           m.created_at.isoformat() if m.created_at else None,
         "updated_at":           m.updated_at.isoformat() if m.updated_at else None,
     }
+    if not reveal:      # dashboard only (archived monitors never reach an agent's monitors.yaml)
+        out["archived_at"] = m.archived_at.isoformat() if m.archived_at else None
+    return out
 
 
 # ── Maintenance Windows ───────────────────────────────────────────────────────
