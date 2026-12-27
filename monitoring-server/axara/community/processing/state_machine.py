@@ -22,6 +22,31 @@ from axara.community.common.settings import incident_settings
 logger = logging.getLogger(__name__)
 
 
+def format_top_processes(procs) -> str:
+    """The top processes of a CPU or memory result as one readable line.
+
+    Args:
+        procs: details.top_processes: [{"pid", "name", "value_pct"}, ...] (anything else is
+            shown as it is).
+
+    Returns:
+        e.g. "java (pid 4211) 310.5%, mysqld (pid 981) 42.0%", or "none" for an empty list.
+    """
+    if not isinstance(procs, list):
+        return str(procs)
+    if not procs:
+        return "none"
+    parts = []
+    for p in procs:
+        if not isinstance(p, dict):
+            parts.append(str(p))
+            continue
+        pct = p.get("value_pct")
+        pct = f"{float(pct):.1f}%" if isinstance(pct, (int, float)) else "?"
+        parts.append(f"{p.get('name') or 'unknown'} (pid {p.get('pid', '?')}) {pct}")
+    return ", ".join(parts)
+
+
 class MonitorStateMachine:
     """
     State machine for monitor health tracking
@@ -544,6 +569,9 @@ class MonitorStateMachine:
                 for k, v in details.items():
                     if k in SKIP_KEYS:
                         continue
+                    if k == 'top_processes':
+                        lines.append(f"  Top processes: {format_top_processes(v)}")
+                        continue
                     # Truncate long values to keep comments readable in Jira
                     v_str = str(v)
                     if len(v_str) > 500:
@@ -788,6 +816,8 @@ class MonitorStateMachine:
                 em_dash_pos = value.find(' — ')  # em dash
                 clean = value[:em_dash_pos] if em_dash_pos != -1 else value
                 lines.append(f"failure_reason: {clean}")
+            elif key == 'top_processes':
+                lines.append(f"Top processes: {format_top_processes(value)}")
             else:
                 lines.append(f"{key}: {value}")
 

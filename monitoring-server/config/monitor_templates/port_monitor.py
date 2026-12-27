@@ -13,7 +13,8 @@ Required entry in monitors.yaml config section:
     config:
         port: 8080                  # TCP port number to check
         host: "0.0.0.0"            # optional — filter by bind address, default any
-        protocol: "tcp"            # optional — 'tcp' or 'tcp6', default 'tcp'
+        protocol: "tcp"            # optional — 'tcp' (IPv4 or IPv6), 'tcp4' (IPv4 only) or
+                                   # 'tcp6' (IPv6 only); default 'tcp'
 
 Thresholds: not used (pass/fail based on listening state)
 """
@@ -26,7 +27,11 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
+
+# protocol setting -> psutil connection kind, and the loopback addresses of the connection test
+_KINDS = {'tcp': 'tcp', 'tcp4': 'tcp4', 'tcp6': 'tcp6'}
+_LOOPBACK = {'tcp': ('127.0.0.1', '::1'), 'tcp4': ('127.0.0.1',), 'tcp6': ('::1',)}
 
 
 class PortMonitor(BaseMonitor):
@@ -53,18 +58,21 @@ class PortMonitor(BaseMonitor):
             )
 
         port     = int(port)
-        protocol = self.extra_config.get('protocol', 'tcp').lower()
+        protocol = str(self.extra_config.get('protocol') or 'tcp').lower()
         host     = self.extra_config.get('host')  # None means any bind address
+        if protocol not in _KINDS:
+            return self.create_result(
+                name='port_check',
+                value=0,
+                status='error',
+                details={'error': f"protocol {protocol!r} is not one of tcp, tcp4, tcp6"}
+            )
 
         try:
-            # Select connection kinds to inspect
-            kinds = [protocol]  # 'tcp' or 'tcp6'
-            if protocol == 'tcp':
-                kinds = ['tcp', 'tcp6']  # check both IPv4 and IPv6
-
             listening_sockets: List[Dict] = []
 
-            for conn in psutil.net_connections(kind='inet'):
+            # tcp6 sees IPv6 sockets only, tcp4 IPv4 only, tcp both
+            for conn in psutil.net_connections(kind=_KINDS[protocol]):
                 # Only LISTEN state
                 if conn.status != psutil.CONN_LISTEN:
                     continue
@@ -89,7 +97,7 @@ class PortMonitor(BaseMonitor):
             # Attempt a live connection as secondary confirmation
             connection_ok = False
             if is_listening:
-                connection_ok = self._test_connection(port)
+                connection_ok = self._test_connection(port, protocol)
 
             consec = self.config.get('consecutive_failures', 3)
             failure_reason = None
@@ -129,7 +137,7 @@ class PortMonitor(BaseMonitor):
                 f"Access denied reading net_connections, "
                 f"falling back to connection test for port {port}"
             )
-            connection_ok = self._test_connection(port)
+            connection_ok = self._test_connection(port, protocol)
             status = 'pass' if connection_ok else 'fail'
             return self.create_result(
                 name='port_listening',
@@ -145,13 +153,21 @@ class PortMonitor(BaseMonitor):
         except Exception as e:
             return self.handle_error(e)
 
-    def _test_connection(self, port: int, timeout: float = 3.0) -> bool:
+    def _test_connection(self, port: int, protocol: str = 'tcp', timeout: float = 3.0) -> bool:
+        """Connect to the port on loopback: 127.0.0.1 (tcp4), ::1 (tcp6), or either (tcp).
+
+        Args:
+            port: The port.
+            protocol: tcp, tcp4 or tcp6.
+            timeout: Seconds per attempt.
+
+        Returns:
+            True when a connection succeeds (the port accepts connections).
         """
-        Attempt a TCP connection to 127.0.0.1:<port>.
-        Returns True if the connection succeeds (port is accepting connections).
-        """
-        try:
-            with socket.create_connection(('127.0.0.1', port), timeout=timeout):
-                return True
-        except (ConnectionRefusedError, socket.timeout, OSError):
-            return False
+        for address in _LOOPBACK.get(protocol, _LOOPBACK['tcp']):
+            try:
+                with socket.create_connection((address, port), timeout=timeout):
+                    return True
+            except (ConnectionRefusedError, socket.timeout, OSError):
+                continue
+        return False
