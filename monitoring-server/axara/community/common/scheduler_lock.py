@@ -16,10 +16,14 @@ Behaviour is unchanged from the original copies:
     clean in-process restarts.
 """
 import os
-import fcntl
 import tempfile
 import builtins
 import logging
+
+try:
+    import fcntl
+except ImportError:            # Windows: the server runs on Linux; tests may run on Windows
+    fcntl = None
 
 logger = logging.getLogger(__name__)
 
@@ -40,13 +44,14 @@ def acquire_scheduler_lock(name: str) -> bool:
     OS releases the lock automatically — the next restart election happens
     cleanly.
 
-    Falls back to True on non-Linux platforms (e.g. macOS dev machines) where
-    fcntl behaves identically, and gracefully handles any unexpected errors by
-    allowing the scheduler to start (safe-open default).
+    Works the same on macOS. Where fcntl does not exist (Windows, where only the tests run)
+    and on any unexpected error it returns True so the scheduler starts (safe-open default).
 
     Returns True if this worker acquired the lock (and should start the named
     scheduler), False if another worker already holds it.
     """
+    if fcntl is None:
+        return True            # no flock here: start (safe-open, as on any lock error)
     try:
         lock_path = os.path.join(tempfile.gettempdir(), f'.{name}.scheduler.lock')
         fd = open(lock_path, 'w')
