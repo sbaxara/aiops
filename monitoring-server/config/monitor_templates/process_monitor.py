@@ -91,7 +91,7 @@ class ProcessMonitor(BaseMonitor):
             'process_name':      process_name,
             'expected_min_count': expected_min,
             'found_count':        count,
-            'platform':           platform.system(),
+            'platform':           platform.system().capitalize(),
             'processes':          matching[:10],
         }
         if failure_reason:

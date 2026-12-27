@@ -175,7 +175,7 @@ class BrowserMonitor(BaseMonitor):
                 # stdout stored without screenshot_b64 — stays well under any size limit
                 'stdout':       stdout_clean[:2000],
                 'stderr':       proc.stderr.strip()[:500],
-                'platform':     platform.system(),
+                'platform':     platform.system().capitalize(),
             }
 
             # Promote key fields from stdout JSON to top-level detail keys so

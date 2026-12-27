@@ -223,7 +223,7 @@ class MonitoringAgent:
         registration_data = {
             'hostname':         platform.node(),
             'ip_address':       self._get_primary_ip(),
-            'os_type':          platform.system().lower(),
+            'os_type':          platform.system().capitalize(),
             'os_version':       platform.release(),
             'agent_version':    self._get_agent_version(),
             'capabilities':     self._detect_capabilities(),

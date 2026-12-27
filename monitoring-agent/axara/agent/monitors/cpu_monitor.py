@@ -77,7 +77,7 @@ class CPUMonitor(BaseMonitor):
                 'cpu_count_logical': cpu_count_logical,
                 'cpu_count_physical': cpu_count_physical,
                 'load_average': load_avg,
-                'platform': platform.system()
+                'platform': platform.system().capitalize()
             }
             # Structured top processes (always, not only on breach), flag-gated.
             if self.extra_config.get('top_processes_enabled', True):

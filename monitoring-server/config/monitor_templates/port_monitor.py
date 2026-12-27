@@ -109,7 +109,7 @@ class PortMonitor(BaseMonitor):
                 'protocol':         protocol,
                 'is_listening':     is_listening,
                 'connection_ok':    connection_ok,
-                'platform':         platform.system(),
+                'platform':         platform.system().capitalize(),
                 'listening_sockets': listening_sockets,
             }
             if failure_reason:
@@ -139,7 +139,7 @@ class PortMonitor(BaseMonitor):
                     'port':          port,
                     'connection_ok': connection_ok,
                     'note':          'Used connection test (access denied for socket list)',
-                    'platform':      platform.system(),
+                    'platform':      platform.system().capitalize(),
                 }
             )
         except Exception as e:
