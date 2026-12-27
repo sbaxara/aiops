@@ -1,5 +1,41 @@
 # Changelog
 
+## 2.0.1 (28 Dec 2026)
+
+Upgrade from 2.0.0 by installing over it: the server applies one small data migration at
+start-up (OS names, below). **Update the agents too**: they pick up the fixed monitor scripts
+from the server, but the OS name is set by the agent itself.
+
+### Fixed
+- **Database monitors lost Redis, Oracle and SQL Server support a few minutes after the agent
+  started.** The server's copies of `db_monitor.py` and `base_monitor.py` were older than the
+  agent's, and agents replace any monitor script whose checksum differs from the server's. The
+  server now ships the same scripts, and a test fails the build if any copy differs.
+- Editing a database monitor saved the form but dropped the engine (it stayed PostgreSQL).
+- The monitor form showed the default thresholds but saved none when a monitor had none stored.
+- Port monitor (1.1.0): protocol `tcp6` passed when only an IPv4 socket was listening. `tcp6`
+  now needs an IPv6 listener, `tcp4` an IPv4 one, `tcp` either; the connection test uses `::1`
+  for `tcp6`. An unknown protocol is reported as an error.
+
+### Added
+- Monitors page: **Show archived** lists the monitors of removed agents, read-only, with their
+  history; the monitor page says when and why it was archived.
+
+### Changed
+- Servers are stored and shown as **Linux**, **Windows** or **MacOS** (agents sent `linux` /
+  `windows` before). Existing servers are renamed by the migration `core_0002_os_labels`; agents
+  from 2.0.0 that register later are stored the same way.
+- Incidents list a CPU or memory alert's top processes as one readable line
+  (`Top processes: java (pid 4211) 310.5%, ...`).
+- The incident analyser uses the shared Ollama client, so it follows the same TLS setting as the
+  rest of the server.
+
+### Removed
+- `POST /api/v1/agents/heartbeat`: no agent called it (agents report their heartbeat with every
+  metrics batch).
+- Unused code found by a full review: helpers with no caller, unused imports and variables,
+  dashboard helpers and components no page used. The dashboard lint now fails on unused code.
+
 ## 2.0.0 (26 Dec 2026)
 
 **Breaking: a database created by 1.0.x cannot be upgraded.** The database migrations were
