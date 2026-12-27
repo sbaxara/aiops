@@ -101,11 +101,12 @@ def test_core_tables_never_reference_plugin_tables():
 
 
 def test_core_migration_folder():
-    """The core folder holds the single Community baseline, which creates exactly the core
-    tables."""
+    """The core folder holds the Community baseline, which creates exactly the core tables,
+    and the data-only revisions after it."""
     core = sorted(p.name for p in migrate.CORE_VERSIONS.glob("*.py"))
-    assert core == ["core_base_community.py"]
-    text_core = (migrate.CORE_VERSIONS / core[0]).read_text()
+    assert core == ["core_0002_os_labels.py", "core_base_community.py"]
+    assert "create_table" not in (migrate.CORE_VERSIONS / "core_0002_os_labels.py").read_text()
+    text_core = (migrate.CORE_VERSIONS / "core_base_community.py").read_text()
     assert "AGPL-3.0-or-later" in text_core
     import re
     assert set(re.findall(r"create_table\('([a-z_]+)'", text_core)) == CORE_TABLES
@@ -219,6 +220,29 @@ def test_pg_community_schema(pg):
 
 
 @needs_pg
+def test_pg_os_names_migrated_to_display_form(pg):
+    """core_0002_os_labels rewrites the lower-case OS names of earlier agents to Linux /
+    Windows / MacOS, leaves others alone, and downgrades back."""
+    from alembic import command
+    cfg = migrate.alembic_config(PG_URL, Registry())
+    command.upgrade(cfg, "core_base_community")
+    with pg.begin() as c:
+        for host, os_name in (("a", "linux"), ("b", "windows"), ("c", "darwin"), ("d", "Linux"), ("e", None),
+                              ("f", "freebsd")):
+            c.execute(text("INSERT INTO servers (id, hostname, os_type, status) "
+                           "VALUES (gen_random_uuid(), :h, :o, 'active')"), {"h": host, "o": os_name})
+    migrate.upgrade(PG_URL, Registry())
+
+    def rows():
+        """hostname -> os_type."""
+        with pg.connect() as c:
+            return dict(c.execute(text("SELECT hostname, os_type FROM servers")).fetchall())
+    assert rows() == {"a": "Linux", "b": "Windows", "c": "MacOS", "d": "Linux", "e": None, "f": "freebsd"}
+    command.downgrade(cfg, "core_base_community")
+    assert rows() == {"a": "linux", "b": "windows", "c": "darwin", "d": "linux", "e": None, "f": "freebsd"}
+
+
+@needs_pg
 def test_pg_audit_log_stays_append_only(pg):
     """The baseline keeps the triggers that block UPDATE/DELETE on audit_log."""
     migrate.upgrade(PG_URL, Registry())
@@ -264,7 +288,8 @@ def test_pg_startup_schema_check_applies_only_what_is_missing(pg):
         migrate.ensure_schema(PG_URL, reg, auto=False)
     assert _tables(pg) == set()
     applied = migrate.ensure_schema(PG_URL, reg, auto=True)
-    assert applied == ["core_base_community"] and migrate.pending_revisions(PG_URL, reg) == []
+    assert applied == ["core_base_community", "core_0002_os_labels"]
+    assert migrate.pending_revisions(PG_URL, reg) == []
     assert _tables(pg) - {"alembic_version"} == CORE_TABLES
     assert {"failure_count", "last_failure_at"} <= {c["name"] for c in inspect(pg).get_columns("incidents")}
     assert migrate.ensure_schema(PG_URL, reg, auto=False) == []            # current: nothing to do

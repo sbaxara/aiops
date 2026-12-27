@@ -157,6 +157,18 @@ def actions(env, outcome=None):
     return [e["action"] for e in env.events if outcome is None or e.get("outcome", "success") == outcome]
 
 
+@pytest.mark.parametrize("sent,stored", [("linux", "Linux"), ("Linux", "Linux"), ("windows", "Windows"),
+                                         ("Darwin", "MacOS")])
+def test_register_stores_the_os_display_name(env, sent, stored):
+    """Older agents send "linux" / "windows", current ones "Linux" / "Windows"; the server
+    stores one form."""
+    secret = make_token(env)["secret"]
+    r = env.client.post("/api/v1/agents/register", json=reg_body("app01", os_type=sent), headers={H: secret})
+    assert r.status_code == 200, r.text
+    with env.Session() as s:
+        assert s.query(m.Server).filter_by(hostname="app01").one().os_type == stored
+
+
 # ------------------------------------------------------------------ enrolment tokens
 
 def test_token_created_once_and_never_listed(env):

@@ -18,6 +18,7 @@ from .sender import APISender
 from .script_updater import ScriptUpdater
 from .config_updater import ConfigUpdater
 from . import extensions
+from .os_names import os_label
 
 logger = logging.getLogger(__name__)
 
@@ -223,7 +224,7 @@ class MonitoringAgent:
         registration_data = {
             'hostname':         platform.node(),
             'ip_address':       self._get_primary_ip(),
-            'os_type':          platform.system().capitalize(),
+            'os_type':          os_label(platform.system()),
             'os_version':       platform.release(),
             'agent_version':    self._get_agent_version(),
             'capabilities':     self._detect_capabilities(),

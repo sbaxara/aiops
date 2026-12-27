@@ -13,6 +13,7 @@ from axara.community.database.models import Server, Application, ApplicationServ
 from axara.community.database.repositories.application_repo import ApplicationRepository
 from axara.community.database.repositories.server_repo import ServerRepository
 from axara.community.database.repositories.monitor_repo import MonitorRepository
+from axara.community.common.os_names import os_label
 from sqlalchemy.orm import Session
 from axara.community.api.routes.config import _regenerate_monitors_yaml
 from axara.community.api.agent_auth import get_db, require_own_server, verify_agent_key  # noqa: F401 (re-exported)
@@ -442,7 +443,7 @@ def register_agent(
         server = server_repo.create({
             'hostname':      host,
             'ip_address':    request.ip_address,
-            'os_type':       request.os_type,
+            'os_type':       os_label(request.os_type),
             'os_version':    (request.os_version or '')[:100],
             'agent_version': request.agent_version,
             'last_heartbeat': datetime.utcnow(),
