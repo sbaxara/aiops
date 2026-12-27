@@ -19,13 +19,16 @@ export default [
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
     plugins: { 'react-hooks': reactHooks, 'react-refresh': reactRefresh },
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
     rules: {
       ...reactHooks.configs.recommended.rules,
       // Forms that copy loaded data into their state on load (Settings, monitor editor,
       // session restore) use setState in an effect on purpose; reported, not blocking.
       'react-hooks/set-state-in-effect': 'warn',
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
-      'no-unused-vars': ['warn', { varsIgnorePattern: '^(React|[A-Z_])', argsIgnorePattern: '^_' }],
+      // Unused code fails the lint (and so the pre-build check). ESLint tracks JSX use, so
+      // components need no exemption; an unused argument can be kept by naming it _x.
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrors: 'none' }],
     },
   },
 ];

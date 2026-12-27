@@ -333,10 +333,11 @@ def test_agent_deregister_archives_monitors(env, monkeypatch):
     assert ev["actor_type"] == "agent" and ev["details"]["monitors_archived"] == n_monitors
 
     # the key is dead everywhere
-    assert env.client.post("/api/v1/agents/heartbeat", json={"server_id": sid}, headers=_auth(key)).status_code == 401
+    assert env.client.post("/api/v1/agents/check-scripts", json={"server_id": sid, "local_scripts": []},
+                           headers=_auth(key)).status_code == 401
     assert env.client.get(f"/api/v1/config/monitors-yaml/{sid}", headers=_auth(key)).status_code == 401
     assert env.client.post("/api/v1/agents/deregister", headers=_auth(key)).status_code == 401
-    # the heartbeat never re-creates the deleted folder
+    # regenerating never re-creates the deleted folder
     with env.Session() as db:
         assert config._regenerate_monitors_yaml(sid, db) is None
     assert not folder.exists()
@@ -388,12 +389,12 @@ def test_monitors_yaml_needs_own_key(env):
     assert env.client.get(url, headers=_auth(a["api_key"])).status_code == 200
 
 
-def test_heartbeat_and_check_scripts_only_for_own_server(env):
-    """Heartbeat and check-scripts refuse another server's id."""
+def test_check_scripts_only_for_own_server(env):
+    """check-scripts refuses another server's id; the unused heartbeat endpoint is gone."""
     a, b = _registered(env, "app01"), _registered(env, "app02")
-    r = env.client.post("/api/v1/agents/heartbeat", json={"server_id": b["server_id"]},
+    r = env.client.post("/api/v1/agents/heartbeat", json={"server_id": a["server_id"]},
                         headers=_auth(a["api_key"]))
-    assert r.status_code == 403
+    assert r.status_code in (404, 405)
     r = env.client.post("/api/v1/agents/check-scripts",
                         json={"server_id": b["server_id"], "local_scripts": []}, headers=_auth(a["api_key"]))
     assert r.status_code == 403

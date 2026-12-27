@@ -422,24 +422,3 @@ class APISender:
             logger.error(f"Script download error: {e}")
             return None
     
-    def send_heartbeat(self, server_id: str) -> bool:
-        """
-        Send heartbeat to indicate agent is alive
-        
-        Args:
-            server_id: Server UUID
-            
-        Returns:
-            True if successful
-        """
-        url = f"{self.base_url}/api/v1/agents/heartbeat"
-        
-        try:
-            response = self.session.post(
-                url,
-                json={'server_id': server_id},
-                timeout=self.timeout
-            )
-            return response.status_code == 200
-        except requests.exceptions.RequestException:
-            return False

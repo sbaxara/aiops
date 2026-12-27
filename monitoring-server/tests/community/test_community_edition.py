@@ -183,11 +183,6 @@ def test_plugin_scripts_are_served_and_offered_as_new(tmp_path, monkeypatch):
 
 def test_ssl_monitor_rates_expiry():
     """Community SSL monitor: expired or within critical = fail, within warning = warning."""
-    sys.path.insert(0, str(SERVER / "config" / "monitor_templates"))
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "ssl_tpl", SERVER / "config" / "monitor_templates" / "ssl_monitor.py",
-        submodule_search_locations=None)
     src = (SERVER / "config" / "monitor_templates" / "ssl_monitor.py").read_text(encoding="utf-8")
     assert "min_tls_version" not in src and "protocols_supported" not in src
     ns = {}

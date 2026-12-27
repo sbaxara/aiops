@@ -7,7 +7,7 @@ Handles agent registration and management
 from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
-from datetime import datetime, timezone
+from datetime import datetime
 import logging
 from axara.community.database.models import Server
 from axara.community.database.repositories.application_repo import ApplicationRepository
@@ -15,7 +15,6 @@ from axara.community.database.repositories.server_repo import ServerRepository
 from axara.community.database.repositories.monitor_repo import MonitorRepository
 from axara.community.common.os_names import os_label
 from sqlalchemy.orm import Session
-from axara.community.api.routes.config import _regenerate_monitors_yaml
 from axara.community.api.agent_auth import get_db, require_own_server, verify_agent_key  # noqa: F401 (re-exported)
 from axara.community.api import agent_lifecycle as lifecycle
 from axara.community.api.routes.auth import require_admin
@@ -70,10 +69,6 @@ class CheckScriptsRequest(BaseModel):
     """Agent's list of local monitor scripts, compared with the server's."""
     server_id: str
     local_scripts: List[ScriptInfo]
-
-class HeartbeatRequest(BaseModel):
-    """Agent heartbeat payload."""
-    server_id: str
 
 class ApplicationInfo(BaseModel):
     """Application summary embedded in server responses."""
@@ -484,41 +479,6 @@ def register_agent(
         _audit(http_request, "agent.register", actor_type="agent", actor=host, outcome="failure",
                details={**who, **enrol_info, "reason": "server_error"})
         raise HTTPException(status_code=500, detail="Agent registration failed - see the server log")
-
-
-@router.post("/heartbeat")
-def agent_heartbeat(
-    request: HeartbeatRequest,
-    db: Session = Depends(get_db),
-    _server: Server = Depends(verify_agent_key),
-):
-    """Update agent last heartbeat timestamp — requires valid agent Bearer token"""
-    from axara.community.plugins.loader import get_registry
-    require_own_server(request.server_id, _server)      # a key only speaks for its own server
-    get_registry().run_checks("agent_intake", str(_server.id))
-    try:
-        server_repo = ServerRepository(db)
-        server = _server
-        
-        server_repo.update(server.id, {
-            'last_heartbeat': datetime.now(timezone.utc),
-            'status': 'active'
-        })
-        db.commit()
-
-        # Regenerate monitors.yaml as a fallback sync (non-fatal if it fails)
-        try:
-            _regenerate_monitors_yaml(str(server.id), db)
-        except Exception as e:
-            logger.warning(f"monitors.yaml regeneration failed on heartbeat: {e}")
-        
-        return {"status": "ok"}
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Heartbeat error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/check-scripts")

@@ -311,60 +311,6 @@ class JiraClient:
             logger.error(f"Jira resolve_ticket failed for {ticket_key}: {e}")
             return False
 
-    def update_ticket(
-        self,
-        ticket_key: str,
-        status: str = None,
-        assignee: str = None,
-        priority: str = None,
-    ) -> bool:
-        """Update fields and/or transition a Jira issue."""
-        if not self._enabled:
-            return False
-
-        try:
-            fields: Dict[str, Any] = {}
-            if assignee:
-                fields["assignee"] = {"name": assignee}
-            if priority:
-                fields["priority"] = {"name": priority}
-
-            if fields:
-                resp = self._session.put(
-                    self._api(f"/issue/{ticket_key}"),
-                    json={"fields": fields},
-                    timeout=30,
-                )
-                resp.raise_for_status()
-
-            if status:
-                self._transition_to(ticket_key, status)
-
-            logger.info(f"Updated Jira ticket {ticket_key}")
-            return True
-
-        except (HTTPError, RequestException) as e:
-            logger.error(f"Jira update_ticket failed for {ticket_key}: {e}")
-            return False
-
-    # Private helpers
-    def _transition_to(self, ticket_key: str, target_status: str):
-        """Transition issue to the named status if a matching transition exists."""
-        try:
-            data = self._get(f"/issue/{ticket_key}/transitions")
-            for t in data.get("transitions", []):
-                if t.get("name", "").lower() == target_status.lower():
-                    self._session.post(
-                        self._api(f"/issue/{ticket_key}/transitions"),
-                        json={"transition": {"id": t["id"]}},
-                        timeout=30,
-                    ).raise_for_status()
-                    logger.debug(f"Transitioned {ticket_key} → {target_status}")
-                    return
-            logger.warning(f"No transition to '{target_status}' found for {ticket_key}")
-        except (HTTPError, RequestException) as e:
-            logger.error(f"Jira _transition_to failed for {ticket_key}: {e}")
-
     def add_attachment(self, ticket_key: str, file_path: str) -> bool:
         """
         Attach a file to an existing Jira issue.

@@ -5,6 +5,7 @@ import argparse
 import datetime
 import getpass
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -172,7 +173,7 @@ def cmd_selftest(_a=None):
             ok = False
             say(f"module {mod}: FAILED ({e})")
     try:
-        import playwright.sync_api                       # noqa: F401
+        importlib.import_module("playwright.sync_api")   # installed? (raises ImportError)
         problem = browser_driver_problem()
         if problem:
             ok = False
