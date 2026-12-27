@@ -1,9 +1,8 @@
 // Copyright (c) 2026 Axara Pty Ltd.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 import { endpoints, api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {

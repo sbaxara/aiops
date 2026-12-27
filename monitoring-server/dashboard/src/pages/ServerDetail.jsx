@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Axara Pty Ltd.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
@@ -118,7 +118,7 @@ export default function ServerDetail() {
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const { data: server,  isLoading: loadingServer  } = useQuery({ queryKey: ['server',  id], queryFn: () => fetchServer(id)  });
-  const { data: metrics, isLoading: loadingMetrics } = useQuery({ queryKey: ['metrics', id], queryFn: () => fetchMetrics(id), refetchInterval: 30000 });
+  const { data: metrics } = useQuery({ queryKey: ['metrics', id], queryFn: () => fetchMetrics(id), refetchInterval: 30000 });
   const { data: netMetrics } = useQuery({ queryKey: ['net-metrics', id], queryFn: () => fetchNetMetrics(id), refetchInterval: 30000 });
 
   if (loadingServer) return (

@@ -29,7 +29,7 @@ import shutil
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional, Tuple
 
-from sqlalchemy import func, or_, text, update
+from sqlalchemy import func, or_, update
 from sqlalchemy.orm import Session
 
 from axara.community.database.models import AgentEnrolmentToken, MonitorConfig, Server

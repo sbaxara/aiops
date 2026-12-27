@@ -57,40 +57,13 @@ api.interceptors.response.use(
   }
 );
 
-// Convenience helpers
+// Convenience helpers (only the ones pages use; everything else calls `api` directly)
 export const endpoints = {
-  // Dashboard
-  dashboardSummary: ()              => api.get('/dashboard/summary'),
-
   // Incidents
   incidents:        (params = {})   => api.get('/incidents/',         { params }),
   incident:         (id)            => api.get(`/incidents/${id}`),
   incidentAttachmentDownload: (id)  => api.get(`/incidents/${id}/attachments/download`, { responseType: 'blob' }),
 
-  // Servers / Agents
-  servers:          ()              => api.get('/agents/'),
-  server:           (id)            => api.get(`/agents/${id}`),
-
-  // Metrics
-  metricsRecent:    (serverId)      => api.get(`/metrics/recent/${serverId}`),
-  metricsHistory:   (params = {})   => api.get('/metrics/history',   { params }),
-
   // Applications
   applications:     ()              => api.get('/config/applications'),
-
-  // Config
-  serverConfig:     ()              => api.get('/config/server'),
-  saveServerConfig: (data)          => api.put('/config/server', data),
-
-  // Monitor Configs
-  monitorConfigs:       (params = {})  => api.get('/config/monitor-configs',      { params }),
-  monitorConfig:        (id)           => api.get(`/config/monitor-configs/${id}`),
-  createMonitorConfig:  (data)         => api.post('/config/monitor-configs',      data),
-  updateMonitorConfig:  (id, data)     => api.patch(`/config/monitor-configs/${id}`, data),
-  deleteMonitorConfig:  (id, hard)     => api.delete(`/config/monitor-configs/${id}${hard ? '?hard=true' : ''}`),
-
-  // Auth
-  login:            (credentials)   => api.post('/auth/login',    credentials),
-  register:         (data)          => api.post('/auth/register', data),
-  logout:           (username)      => api.post('/auth/logout',   { username }),
 };

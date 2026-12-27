@@ -6,10 +6,10 @@ Issues and validates the HS256 session tokens (SECRET_KEY) used by every UI rout
 the get_current_user / require_admin dependencies, and audits every sign-in attempt.
 Alternative password sign-ins, when a plugin adds them, come from the plugin registry.
 """
-from fastapi import APIRouter, HTTPException, Depends, Header, Request
+from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 import bcrypt
@@ -76,11 +76,6 @@ class RegisterRequest(BaseModel):
 class RegisterResponse(BaseModel):
     """Result of a self-registration (account pending approval)."""
     message:  str
-    username: str
-
-
-class LogoutRequest(BaseModel):
-    """Legacy sign-out body (ignored; sign-out acts on the caller's token)."""
     username: str
 
 

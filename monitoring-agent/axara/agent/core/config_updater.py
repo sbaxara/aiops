@@ -17,7 +17,6 @@ import hashlib
 import logging
 import shutil
 from datetime import datetime
-from pathlib import Path
 from typing import Optional
 
 import requests
@@ -141,7 +140,7 @@ class ConfigUpdater:
                 return False
 
             logger.info(
-                f"monitors.yaml change detected"
+                "monitors.yaml change detected"
             )
 
             # Verify content integrity

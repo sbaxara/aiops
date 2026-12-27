@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Applications page: applications with their servers, monitors and open incidents, and the
 // per-application settings dialog (maintenance windows, plus the edition's tabs).
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { api } from '../services/api';

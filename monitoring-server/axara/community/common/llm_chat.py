@@ -96,8 +96,7 @@ def call_chat(
 
 
 def strip_fences(text: str) -> str:
-    """Strip markdown code fences from an LLM response. Verbatim from the
-    original LLMAnalyzer._strip_fences."""
+    """Strip markdown code fences from an LLM response."""
     t = text.strip()
     t = re.sub(r"^```(?:json)?\s*", "", t, flags=re.IGNORECASE)
     t = re.sub(r"\s*```$", "", t)
@@ -107,8 +106,8 @@ def strip_fences(text: str) -> str:
 def extract_last_json_object(text: str) -> dict:
     """
     Extract the last balanced {...} block, tolerating a reasoning preamble and
-    markdown fences. Raises ValueError if none parses. Verbatim (modulo the
-    cls->module-function change) from LLMAnalyzer._extract_last_json_object.
+    markdown fences. Raises ValueError if none parses. The one parser for every LLM reply
+    (incident analysis, DCA, SRE).
     """
     cleaned = strip_fences(text)
     try:

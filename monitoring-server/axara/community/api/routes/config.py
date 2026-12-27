@@ -6,7 +6,7 @@ Config API Routes
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
-from typing import Optional, List, Any, Dict
+from typing import Optional, Any, Dict
 from datetime import datetime, timezone
 import hashlib
 from axara.community.common.crypto import (encrypt_config_secrets, decrypt_config_secrets,
@@ -18,7 +18,8 @@ import yaml
 from pathlib import Path
 
 from axara.community.database import SessionLocal
-from axara.community.database.models import Application, MonitorConfig, Server, ApplicationServer, PlatformConfig
+from axara.community.database.models import (Application, ApplicationServer, Incident, MonitorConfig,
+                                              PlatformConfig, Server)
 from axara.community.database.models import User
 # Admin-only enforcement for configuration mutations (viewer/operator are read-only).
 from axara.community.api.routes.auth import require_admin
@@ -151,8 +152,6 @@ def get_monitors_yaml_checksum(server_id: str, db: Session = Depends(get_db),
     """
     require_own_server(server_id, agent)
     try:
-        server = agent
-
         yaml_path = _monitors_yaml_path(server_id)
         if not yaml_path.exists():
             _regenerate_monitors_yaml(server_id, db)
@@ -177,8 +176,6 @@ def get_monitors_yaml(server_id: str, db: Session = Depends(get_db),
     """
     require_own_server(server_id, agent)
     try:
-        server = agent
-
         yaml_path = _monitors_yaml_path(server_id)
         if not yaml_path.exists():
             _regenerate_monitors_yaml(server_id, db)
@@ -354,7 +351,6 @@ def load_server_config_from_db(db: Session, quiet: bool = False) -> None:
 
         if row and row.value:
             # Deep-merge: DB values override defaults; new default keys survive
-            import copy
             merged = _default_server_config()
             for section, values in row.value.items():
                 if section in merged and isinstance(values, dict):
@@ -435,8 +431,6 @@ def update_server_config(
     _admin: User = Depends(require_admin),
 ):
     """Update server configuration in memory and persist to the platform_config table."""
-    global _server_config
-
     import copy
     _old_config = copy.deepcopy(_server_config)
 
@@ -487,9 +481,6 @@ class ApplicationResponse(BaseModel):
 def list_applications(db: Session = Depends(get_db)):
     """Return all registered applications with aggregated stats."""
     try:
-        from sqlalchemy import func
-        from axara.community.database.models import Application, ApplicationServer, MonitorConfig, Incident
-
         apps = db.query(Application).order_by(Application.name).all()
 
         result = []

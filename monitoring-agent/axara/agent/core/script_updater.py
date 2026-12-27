@@ -4,7 +4,6 @@
 Script Updater
 Checks for and applies monitor script updates from central server
 """
-import os
 import hashlib
 import shutil
 from pathlib import Path

@@ -347,17 +347,6 @@ class JiraClient:
             logger.error(f"Jira update_ticket failed for {ticket_key}: {e}")
             return False
 
-    def get_ticket_status(self, ticket_key: str) -> Optional[str]:
-        """Return the current status name of a Jira issue."""
-        if not self._enabled:
-            return None
-        try:
-            data = self._get(f"/issue/{ticket_key}?fields=status")
-            return data["fields"]["status"]["name"]
-        except (HTTPError, RequestException, KeyError) as e:
-            logger.error(f"Jira get_ticket_status failed for {ticket_key}: {e}")
-            return None
-
     # Private helpers
     def _transition_to(self, ticket_key: str, target_status: str):
         """Transition issue to the named status if a matching transition exists."""

@@ -60,9 +60,6 @@ export const INCIDENT_STATUS_STYLES = {
   closed:      'bg-gray-500/20 text-gray-400 border-gray-500/30',
 };
 
-// ── Status ranking (higher = worse) for worst-of comparisons ─────────────
-export const STATUS_RANK = { pass: 0, warning: 1, fail: 2, error: 3 };
-
 // ── Shared reusable badge components ──────────────────────────────────────
 
 export function TypeBadge({ type }) {
@@ -116,16 +113,6 @@ export function IncidentStatusBadge({ status }) {
     </span>
   );
 }
-
-// ── Common select/input class strings ─────────────────────────────────────
-export const SELECT_CLS =
-  'bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 ' +
-  'text-sm text-gray-300 focus:outline-hidden focus:border-blue-500';
-
-export const INPUT_CLS =
-  'w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 ' +
-  'text-sm text-white placeholder-gray-500 ' +
-  'focus:outline-hidden focus:border-blue-500';
 
 // Display name of an ITSM ticket provider (incident.ticket_provider).
 export function ticketToolName(provider) {

@@ -115,11 +115,3 @@ def get_registry() -> Registry:
     return _registry
 
 
-def set_registry(reg: Optional[Registry]) -> None:
-    """Replace the process-wide registry (tests only).
-
-    Args:
-        reg: Registry to use, or None to rebuild on next use.
-    """
-    global _registry
-    _registry = reg

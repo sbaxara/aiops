@@ -14,7 +14,7 @@ The core problem:
   - Server spawns N concurrent BackgroundTasks, each with its own DB session.
   - Multiple tasks can read the same MonitorState row simultaneously,
     all see consecutive_failures at threshold-1, all increment to threshold,
-    and all call _create_incident() — bypassing the find_open_by_key() check
+    and all call _create_incident() — bypassing the open-incident check
     because none has committed yet.
 
 The fix:

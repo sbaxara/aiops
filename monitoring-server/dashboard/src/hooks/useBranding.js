@@ -5,7 +5,6 @@ import { useState, useEffect } from 'react';
 export const DEFAULT_PRODUCT_NAME = 'Axara AIOps';
 
 // Release version, set at image build time from AXARA_VERSION (see dashboard/Dockerfile).
-// eslint-disable-next-line no-undef
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
 
 // Product name from the branding settings, or the default name.

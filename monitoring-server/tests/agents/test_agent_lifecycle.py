@@ -169,6 +169,19 @@ def test_register_stores_the_os_display_name(env, sent, stored):
         assert s.query(m.Server).filter_by(hostname="app01").one().os_type == stored
 
 
+def test_server_listing_and_detail_show_the_linked_application(env):
+    """The servers list and a server's detail carry the application it registered with
+    (ServerRepository.application_of, shared by the agents and dashboard routes)."""
+    sid = _registered(env)["server_id"]
+    listed = env.client.get("/api/v1/agents/").json()
+    assert [(s["hostname"], s["application"]["name"]) for s in listed] == [("app01", "payments")]
+    assert env.client.get(f"/api/v1/agents/{sid}").json()["application"]["name"] == "payments"
+    with env.Session() as s:
+        from axara.community.database.repositories.server_repo import ServerRepository
+        assert ServerRepository(s).application_of(sid).name == "payments"
+        assert ServerRepository(s).application_of("00000000-0000-0000-0000-000000000000") is None
+
+
 # ------------------------------------------------------------------ enrolment tokens
 
 def test_token_created_once_and_never_listed(env):

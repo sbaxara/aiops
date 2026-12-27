@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Axara Pty Ltd.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../services/api';
 import { Lock, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react';
 
 // ── Status helpers ────────────────────────────────────────────────────────
 
-import { STATUS_STYLES, StatusBadge } from '../constants';
+import { StatusBadge } from '../constants';
 
 // Format an ISO timestamp as a UTC date ('—' when empty).
 const fmtUtcDate = (iso) => {

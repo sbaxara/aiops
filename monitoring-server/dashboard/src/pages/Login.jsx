@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Axara Pty Ltd.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, Navigate, Link, useLocation } from 'react-router-dom';
 import * as edition from '@edition';
 import { useAuth } from '../context/AuthContext';

@@ -65,9 +65,6 @@ const FIXED_CADENCE_TYPES = edition.fixedCadenceMonitorTypes;
 function buildYamlBlock(monitor) {
   // Serialise a monitor config response dict into a monitors.yaml block.
   // Uses js-yaml-style manual building to avoid a library dependency.
-  const indent = (str, n = 2) =>
-    str.split('\n').map(l => ' '.repeat(n) + l).join('\n');
-
   const toYaml = (obj, level = 0) => {
     if (obj === null || obj === undefined) return 'null';
     if (typeof obj === 'boolean') return String(obj);

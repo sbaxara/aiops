@@ -63,10 +63,6 @@ class BaseMonitor(ABC):
         """Execute the monitor check; return a v1.0 envelope via create_result()."""
         pass
 
-    def is_enabled(self) -> bool:
-        """Whether this monitor is enabled in its configuration."""
-        return self.enabled
-
     def evaluate_threshold(self, value: float, thresholds: Dict[str, float]) -> str:
         """Evaluate value against warning/critical thresholds → 'pass'|'warning'|'fail'."""
         critical = thresholds.get('critical')

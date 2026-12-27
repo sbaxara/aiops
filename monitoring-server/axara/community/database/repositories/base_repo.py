@@ -19,10 +19,6 @@ class BaseRepository:
         """The row with this id, or None."""
         return self.db.query(self.model).filter(self.model.id == id).first()
     
-    def find_all(self):
-        """All rows of the model."""
-        return self.db.query(self.model).all()
-    
     def create(self, data: dict):
         """Insert a row and commit.
 

@@ -10,9 +10,8 @@ import time
 import platform
 import socket
 import logging
-import datetime
 from pathlib import Path
-from typing import Dict, Any, Optional
+from typing import Dict, Optional
 from .collector import MetricsCollector
 from .sender import APISender
 from .script_updater import ScriptUpdater
@@ -89,7 +88,7 @@ class MonitoringAgent:
             if not self.api_sender.ping():
                 # Server unreachable — lets not check monitor scripts update.
                 logger.warning(
-                    f'Server unreachable — skipping monitor scripts update')
+                    'Server unreachable — skipping monitor scripts update')
             else:
                 if self.script_updater.check_and_update_scripts():
                     logger.info("Scripts updated at startup — reloading monitor modules")
@@ -108,7 +107,7 @@ class MonitoringAgent:
             # change further down, for consistency).
             if not self.api_sender.ping():
                 logger.warning(
-                    f'Server unreachable — skipping monitor config update check at startup')
+                    'Server unreachable — skipping monitor config update check at startup')
             else:
                 if self.config_updater.check_and_update_config():
                     logger.info("monitors.yaml updated at startup — reloading monitor modules")
@@ -421,7 +420,7 @@ class MonitoringAgent:
                     if not self.api_sender.ping():
                         # Server unreachable — lets not check monitor scripts update.
                         logger.warning(
-                            f'Server unreachable — skipping monitor scripts update')
+                            'Server unreachable — skipping monitor scripts update')
                     else:
                         if self.script_updater.check_and_update_scripts():
                             raise MonitorConfigUpdated(
@@ -432,7 +431,7 @@ class MonitoringAgent:
                     if not self.api_sender.ping():
                         # Server unreachable — lets not check monitors.yaml update.
                         logger.warning(
-                            f'Server unreachable — skipping monitor config update')
+                            'Server unreachable — skipping monitor config update')
                     else:
                         if self.config_updater.check_and_update_config():
                             # File has been updated — signal a clean restart
@@ -480,13 +479,6 @@ class MonitoringAgent:
 
     # Registration verification
 
-    def _verify_registration(self) -> bool:
-        """Verify registration is still valid"""
-        if not self.server_id:
-            return False
-        
-        return self.api_sender.send_heartbeat(self.server_id)
-    
     # Shutdown
 
     def _shutdown(self):

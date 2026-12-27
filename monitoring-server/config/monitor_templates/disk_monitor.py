@@ -5,14 +5,13 @@ Disk Monitor
 Monitors disk usage across all partitions
 """
 import psutil
-import platform
-from typing import Dict, Any, List
+from typing import Dict, Any
 from .base_monitor import BaseMonitor
 import logging
 
 logger = logging.getLogger(__name__)
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 
 
 class DiskMonitor(BaseMonitor):

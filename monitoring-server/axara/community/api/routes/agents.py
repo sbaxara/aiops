@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timezone
 import logging
-from axara.community.database.models import Server, Application, ApplicationServer, MonitorConfig
+from axara.community.database.models import Server
 from axara.community.database.repositories.application_repo import ApplicationRepository
 from axara.community.database.repositories.server_repo import ServerRepository
 from axara.community.database.repositories.monitor_repo import MonitorRepository
@@ -34,18 +34,6 @@ class SupportTeamConfig(BaseModel):
     slack_channel: Optional[str] = None
     teams_webhook: Optional[str] = None
 
-class AgentRegistrationRequest(BaseModel):
-    """Agent registration payload (earlier definition, superseded below)."""
-    hostname: str
-    ip_address: str
-    os_type: str
-    os_version: str
-    agent_version: str
-    capabilities: List[str]
-    application_name: str
-    application_id: Optional[str] = None
-    support_team: Optional[SupportTeamConfig] = None
-    environment: str = "production"
     tags: List[str] = []
 
 class MonitorConfigResponse(BaseModel):
@@ -194,16 +182,7 @@ def list_agents(include_decommissioned: bool = False, db: Session = Depends(get_
 
         result = []
         for server in servers:
-            app_link = (
-                db.query(ApplicationServer)
-                .filter(ApplicationServer.server_id == server.id)
-                .first()
-            )
-            application = (
-                db.query(Application)
-                .filter(Application.id == app_link.application_id)
-                .first()
-            ) if app_link else None
+            application = ServerRepository(db).application_of(server.id)
 
             result.append(_server_dict(server, application))
 
@@ -316,17 +295,7 @@ def get_agent(server_id: str, db: Session = Depends(get_db),
         if not server:
             raise HTTPException(status_code=404, detail="Server not found")
 
-        # Look up application via join table
-        app_link = (
-            db.query(ApplicationServer)
-            .filter(ApplicationServer.server_id == server_id)
-            .first()
-        )
-        application = (
-            db.query(Application)
-            .filter(Application.id == app_link.application_id)
-            .first()
-        ) if app_link else None
+        application = server_repo.application_of(server_id)
 
         return _server_dict(server, application)
 

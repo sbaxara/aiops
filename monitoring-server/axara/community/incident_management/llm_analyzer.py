@@ -13,11 +13,9 @@ ticket and notification texts render exactly as before.
 """
 import logging
 import os
-import re
 import json
-import requests
-from typing import Dict, Any, List, Optional
-from datetime import datetime
+from typing import Dict, Any, List
+from axara.community.common.llm_chat import call_chat, extract_last_json_object
 from axara.community.incident_management.llm_schemas import (
     LLMRequest, IncidentAnalysisResponse, fallback_analysis,
 )
@@ -301,82 +299,13 @@ class LLMAnalyzer:
             return self._call_chat(req)
         
     def _call_chat(self, req: LLMRequest) -> str:
-        """Call Ollama /api/chat. Returns message.content (str)."""
-        url = f"{self.ollama_url}/api/chat"
-        options: Dict[str, Any] = {
-            "temperature": self.temperature,
-            "num_predict": self.num_predict,
-            "top_p": self.top_p,
-            "top_k": self.top_k
-        }
-
-        options = {k: v for k, v in options.items() if v is not None}   # strip unset options to avoid unintended defaults in Ollama
-
-        payload = {
-            "model": self.model,
-            "messages": [m.model_dump() for m in req.messages],
-            "stream": False,
-            "format": "json",
-            "think": False,
-            "options": options,
-        }
-        try:
-            resp = requests.post(url, json=payload, timeout=self.request_timeout)
-            resp.raise_for_status()
-            data = resp.json()
-            # /api/chat returns {"message": {"role": "...", "content": "..."}}
-            return (data.get("message", {}) or {}).get("content", "") or ""
-        except requests.exceptions.Timeout:
-            logger.error("LLM request timed out")
-            raise Exception(f"LLM inference timed out after {self.request_timeout}s")
-        except requests.exceptions.RequestException as e:
-            logger.error(f"LLM API request failed: {e}")
-            raise Exception(f"Failed to communicate with LLM: {e}")
+        """Call Ollama /api/chat through common.llm_chat.call_chat. Returns message.content."""
+        return call_chat(self.ollama_url, self.model, [m.model_dump() for m in req.messages],
+                         {"temperature": self.temperature, "num_predict": self.num_predict,
+                          "top_p": self.top_p, "top_k": self.top_k},
+                         self.request_timeout)
 
     # ------------------------------------------------------------- parse + render
-
-    @staticmethod
-    def _strip_fences(text: str) -> str:
-        """Remove Markdown code fences around a JSON answer.
-
-        Args:
-            text: LLM output.
-
-        Returns:
-            The text without fences.
-        """
-        t = text.strip()
-        t = re.sub(r"^```(?:json)?\s*", "", t, flags=re.IGNORECASE)
-        t = re.sub(r"\s*```$", "", t)
-        return t.strip()
-
-    @classmethod
-    def _extract_last_json_object(cls, text: str) -> dict:
-        """Extract the last balanced {...} block, tolerating a reasoning
-        preamble and markdown fences. Raises ValueError if none parses."""
-        cleaned = cls._strip_fences(text)
-        try:
-            return json.loads(cleaned)
-        except json.JSONDecodeError:
-            pass
-        depth, start, candidates = 0, None, []
-        for i, ch in enumerate(cleaned):
-            if ch == "{":
-                if depth == 0:
-                    start = i
-                depth += 1
-            elif ch == "}":
-                if depth > 0:
-                    depth -= 1
-                    if depth == 0 and start is not None:
-                        candidates.append(cleaned[start:i + 1])
-                        start = None
-        for blob in reversed(candidates):
-            try:
-                return json.loads(blob)
-            except json.JSONDecodeError:
-                continue
-        raise ValueError("no parseable JSON object found in LLM response")
 
     def _parse_chat_response(self, raw_text: str, retry_fn=None) -> Dict[str, Any]:
         """Parse + validate to the C-merged schema. One repair-retry, then fallback."""
@@ -389,7 +318,7 @@ class LLMAnalyzer:
             Returns:
                 The parsed dict, or {}.
             """
-            obj = self._extract_last_json_object(text)
+            obj = extract_last_json_object(text)
             return IncidentAnalysisResponse(**obj).model_dump()
 
         try:

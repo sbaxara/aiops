@@ -54,7 +54,6 @@ class MonitorStateMachine:
             metric: Metric result dict from agent
         """
         monitor_config_id = metric.get('monitor_config_id')
-        status = metric.get('status')
         metric_type = metric.get('type')
         
         if not monitor_config_id:

@@ -7,7 +7,6 @@ import getpass
 import hashlib
 import json
 import os
-import platform
 import re
 import runpy
 import shutil

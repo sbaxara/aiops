@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Axara Pty Ltd.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // dashboard/src/pages/Metrics.jsx
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../services/api';
 import MetricsChart from '../components/MetricsChart';

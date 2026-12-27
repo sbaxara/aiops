@@ -165,7 +165,7 @@ async def submit_metrics(
             )
         elif request.is_replay:
             logger.info(
-                f"Replay batch — stored for history, skipping state machine"
+                "Replay batch — stored for history, skipping state machine"
             )
         
         logger.info(

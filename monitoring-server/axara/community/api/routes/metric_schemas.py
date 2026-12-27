@@ -18,7 +18,7 @@ Validation strategy:
     unchanged and additive), but we *construct* the typed model to enforce it,
     raising ValidationError on non-conformance -> FastAPI returns 422.
 """
-from typing import List, Dict, Any, Optional, Literal
+from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 

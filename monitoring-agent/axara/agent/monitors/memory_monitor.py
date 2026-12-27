@@ -11,7 +11,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 
 
 class MemoryMonitor(BaseMonitor):
@@ -117,36 +117,3 @@ class MemoryMonitor(BaseMonitor):
             logger.debug(f'Could not get structured top memory processes: {e}')
             return []
 
-    def _top_memory_processes(self, threshold: float) -> str:
-        """
-        Return a concise string listing up to 3 processes with the highest
-        memory utilisation at the time of the threshold breach.
-
-        Unlike CPU, memory_percent is a snapshot (no reference interval needed),
-        but individual process RSS rarely sums to the total system usage because
-        OS page caches and shared libraries are not attributed to any process.
-        We therefore report the top N significant consumers (mem > 0.1%) up to 3,
-        rather than stopping at cumulative >= threshold.
-        Format: 'java(42.1%), chrome(38.7%), python(5.2%)'
-        """
-        try:
-            procs = []
-            for p in psutil.process_iter(['name', 'pid']):
-                try:
-                    # Call memory_percent() directly — avoids process_iter
-                    # attrs cache which can return None on some Windows configs.
-                    mem  = p.memory_percent()
-                    name = p.info['name'] or 'unknown'
-                    if mem and mem > 0.1:  # ignore trivially small consumers
-                        procs.append((name, mem))
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    pass
-
-            top3 = sorted(procs, key=lambda x: x[1], reverse=True)[:3]
-            if not top3:
-                return ''
-
-            return ', '.join(f'{n}({m:.1f}%)' for n, m in top3)
-        except Exception as e:
-            logger.debug(f'Could not get top memory processes: {e}')
-            return ''

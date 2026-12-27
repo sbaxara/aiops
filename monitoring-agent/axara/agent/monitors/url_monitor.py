@@ -27,7 +27,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 class UrlMonitor(BaseMonitor):
     """
@@ -112,7 +112,7 @@ class UrlMonitor(BaseMonitor):
                         f"Response time {response_time_ms}ms in {self.name} exceeded consecutively "
                         f"{consec} times warning threshold of {warn}ms"
                     )
-            failure_reason = f"".join(reasons) if reasons else None
+            failure_reason = "".join(reasons) if reasons else None
 
             details = {
                 'url':              url,

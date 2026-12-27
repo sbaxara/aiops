@@ -12,7 +12,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-__version__ = "1.3.0"
+__version__ = "1.3.1"
 
 
 class CPUMonitor(BaseMonitor):
@@ -126,61 +126,6 @@ class CPUMonitor(BaseMonitor):
         except Exception as e:
             logger.debug(f'Could not get structured top CPU processes: {e}')
             return []
-
-    def _top_cpu_processes(self, threshold: float) -> str:
-        """
-        Return a concise string listing the minimum number of processes
-        (up to 3) whose cumulative CPU% explains the threshold breach.
-
-        Uses a two-pass measurement:
-          1. Initialize per-process CPU counters (psutil always returns 0.0
-             on the very first call because CPU% is a rate, not a snapshot).
-          2. Sleep 0.2 s so the kernel accumulates delta tick counts.
-          3. Read actual CPU% values — now non-zero for busy processes.
-          4. Accumulate from highest to lowest until cumulative >= threshold.
-          Format: 'python(88.2%), java(6.1%)'
-        """
-        import time as _time
-        try:
-            # Pass 1 — initialise counters (returns 0.0 for every process)
-            live = []
-            for p in psutil.process_iter(['name', 'pid']):
-                try:
-                    p.cpu_percent()   # sets internal reference point
-                    live.append(p)
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    pass
-
-            _time.sleep(0.2)  # allow kernel to accumulate delta ticks
-
-            # Pass 2 — read actual rates
-            procs = []
-            for p in live:
-                try:
-                    cpu  = p.cpu_percent()   # now returns real value
-                    name = p.name()
-                    if cpu > 0:
-                        procs.append((name or 'unknown', cpu))
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    pass
-
-            top3 = sorted(procs, key=lambda x: x[1], reverse=True)[:3]
-            if not top3:
-                return ''
-
-            # Include processes until cumulative CPU >= threshold (min 1, max 3)
-            selected = []
-            cumulative = 0.0
-            for name, cpu in top3:
-                selected.append((name, cpu))
-                cumulative += cpu
-                if cumulative >= threshold:
-                    break
-
-            return ', '.join(f'{n}({c:.1f}%)' for n, c in selected)
-        except Exception as e:
-            logger.debug(f'Could not get top CPU processes: {e}')
-            return ''
 
     def _get_load_average(self) -> Dict[str, float]:
         """

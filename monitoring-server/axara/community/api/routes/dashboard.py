@@ -12,7 +12,8 @@ from typing import Optional
 import logging
 
 from axara.community.database import get_db
-from axara.community.database.models import Metric, Server, Application, ApplicationServer, Incident
+from axara.community.database.models import Metric, Server, Incident
+from axara.community.database.repositories.server_repo import ServerRepository
 
 logger = logging.getLogger(__name__)
 
@@ -104,17 +105,7 @@ def get_servers_health(db: Session = Depends(get_db)):
 
         result = []
         for server in servers:
-            # Resolve linked application via join table
-            app_link = (
-                db.query(ApplicationServer)
-                .filter(ApplicationServer.server_id == server.id)
-                .first()
-            )
-            application = (
-                db.query(Application)
-                .filter(Application.id == app_link.application_id)
-                .first()
-            ) if app_link else None
+            application = ServerRepository(db).application_of(server.id)
 
             rows = (
                 db.query(Metric.metric_type, Metric.metric_value, Metric.status)

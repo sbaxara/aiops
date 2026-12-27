@@ -40,7 +40,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 
 
 class BrowserMonitor(BaseMonitor):
@@ -124,7 +124,6 @@ class BrowserMonitor(BaseMonitor):
                         break
             except (json.JSONDecodeError, ValueError):
                 pass
-            output  = stdout_raw or proc.stderr.strip()
 
             if passed:
                 status = self.evaluate_threshold(

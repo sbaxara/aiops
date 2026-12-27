@@ -5,7 +5,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { AlertCircle, Clock, ExternalLink, Filter } from 'lucide-react';
 import * as edition from '@edition';
-import { formatDistanceToNow } from 'date-fns';
 import { endpoints } from '../services/api';
 
 // Badges

@@ -4,7 +4,7 @@
 Server Repository
 """
 from sqlalchemy.orm import Session
-from axara.community.database.models import Server
+from axara.community.database.models import Application, ApplicationServer, Server
 from .base_repo import BaseRepository
 import hashlib
 import secrets
@@ -19,10 +19,6 @@ class ServerRepository(BaseRepository):
         """
         super().__init__(db)
         self.model = Server
-    
-    def find_by_hostname(self, hostname: str):
-        """The server with this hostname, or None."""
-        return self.db.query(Server).filter(Server.hostname == hostname).first()
     
     def generate_api_key(self, server_id: str) -> str:
         """
@@ -44,6 +40,20 @@ class ServerRepository(BaseRepository):
     def hash_key(raw_key: str) -> str:
         """Return SHA-256 hex digest of a raw API key."""
         return hashlib.sha256(raw_key.encode()).hexdigest()
+
+    def application_of(self, server_id):
+        """The application a server is linked to (its first link), or None.
+
+        Args:
+            server_id: Server id.
+
+        Returns:
+            The Application, or None.
+        """
+        return (self.db.query(Application)
+                .join(ApplicationServer, ApplicationServer.application_id == Application.id)
+                .filter(ApplicationServer.server_id == server_id)
+                .first())
 
     def find_by_api_key(self, raw_key: str):
         """Look up the Server whose api_key_hash matches the given raw key."""

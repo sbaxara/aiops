@@ -18,13 +18,6 @@ class IncidentRepository(BaseRepository):
         super().__init__(db)
         self.model = Incident
     
-    def find_open_by_key(self, incident_key: str):
-        """Find open incident by deduplication key"""
-        return self.db.query(Incident).filter(
-            Incident.incident_key == incident_key,
-            Incident.status.in_(("open", "acknowledged", "in_progress", "investigating"))
-        ).first()
-    
     def find_all_open(self):
         """Find all open incidents"""
         return self.db.query(Incident).filter(

@@ -83,7 +83,6 @@ function Dashboard() {
   const criticalCount    = summary?.critical_incidents ?? 0;
   const activeServers    = summary?.active_servers     ?? 0;
   const avgCpu           = summary?.avg_cpu            ?? null;
-  const avgMemory        = summary?.avg_memory         ?? null;
   const avgDisk          = summary?.avg_disk           ?? null;
 
   return (

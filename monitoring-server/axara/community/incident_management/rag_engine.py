@@ -214,14 +214,6 @@ class RAGEngine:
             logger.error(f"Failed to store incident in RAG: {e}", exc_info=True)
             return False
 
-    def update_incident(self, incident_id: str, resolution_info: Dict[str, Any] = None,
-                        collection: str = DEFAULT_COLLECTION):
-        """Remove an incident's record (store_incident upserts, so this is only for deletes)."""
-        try:
-            self._collection(collection).delete(ids=[str(incident_id)])
-        except Exception as e:
-            logger.warning(f"Could not delete incident record: {e}")
-
     # ------------------------------------------------------------- helpers
 
     @staticmethod

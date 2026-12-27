@@ -74,14 +74,6 @@ class MaintenanceWindowManager:
             return "alerts"
         return None
 
-    def is_creation_suppressed(self, server_id: str, application_id: str = None) -> bool:
-        """True if incident CREATION should be suppressed for this server now."""
-        return self.active_suppress_type(server_id, application_id) in ("incidents", "both")
-
-    def is_alerting_suppressed(self, server_id: str, application_id: str = None) -> bool:
-        """True if NOTIFICATIONS and ESCALATION should be suppressed for this server now."""
-        return self.active_suppress_type(server_id, application_id) in ("alerts", "both")
-
     # ---------------------------------------------------------- CRUD
 
     def create_window(self, data: Dict[str, Any]) -> MaintenanceWindow:

@@ -186,7 +186,6 @@ class RateLimiter:
 
             # Record this request
             history.append(now)
-            remaining = max_requests - len(history)
 
             return True, 0, config
 

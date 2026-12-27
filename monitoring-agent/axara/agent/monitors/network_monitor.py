@@ -12,7 +12,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 
 class NetworkMonitor(BaseMonitor):
     """
@@ -103,7 +103,7 @@ class NetworkMonitor(BaseMonitor):
                     f"timesthreshold of {self.threshold_config.get('max_drops', 1000)} "
                     f"(in={net_io.dropin}, out={net_io.dropout})"
                 )
-            failure_reason = f"".join(reasons) if reasons else None
+            failure_reason = "".join(reasons) if reasons else None
 
             details = {
                 'bytes_sent_gb': net_io.bytes_sent / (1024 ** 3),

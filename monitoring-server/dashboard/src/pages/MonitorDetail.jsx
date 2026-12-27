@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Axara Pty Ltd.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import {
   ArrowLeft, Edit, Trash2, CheckCircle, XCircle, Archive,
-  AlertTriangle, Shield, Clock, RefreshCw
+  AlertTriangle
 } from 'lucide-react';
 
 import { TYPE_LABELS, SEVERITY_COLORS } from '../constants';

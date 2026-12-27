@@ -14,8 +14,7 @@ from datetime import datetime
 import logging
 
 from axara.community.database import SessionLocal
-from axara.community.database.models import Incident, IncidentComment, Application, Server
-from axara.community.database.repositories.incident_repo import IncidentRepository
+from axara.community.database.models import Incident, IncidentComment
 from axara.community.api.guards import require_function
 from axara.community.api.routes.auth import require_admin
 from axara.community.database.models import User
@@ -38,51 +37,6 @@ def get_db():
         yield db
     finally:
         db.close()
-
-
-# Pydantic schemas
-class CommentOut(BaseModel):
-    """An incident comment in API responses."""
-    id: str
-    comment_type: Optional[str]
-    content: Optional[str]
-    created_by: Optional[str]
-    created_at: Optional[datetime]
-
-    class Config:
-        """Pydantic settings: read attributes from ORM objects."""
-        from_attributes = True
-
-
-class IncidentOut(BaseModel):
-    """An incident in API responses (core fields; plugins add theirs through the registry)."""
-    id: str
-    incident_key: Optional[str]
-    title: Optional[str]
-    description: Optional[str]
-    severity: Optional[str]
-    status: Optional[str]
-    assignee: Optional[str]
-    llm_analysis: Optional[str]
-    similar_incidents: Optional[Any]
-    ticket_provider: Optional[str]
-    ticket_ref: Optional[str]
-    monitor_config_id: Optional[str]
-    server_id: Optional[str]
-    application_id: Optional[str]
-    created_at: Optional[datetime]
-    updated_at: Optional[datetime]
-    resolved_at: Optional[datetime]
-    failure_count: Optional[int] = None      # failures of the monitor this incident covers
-    last_failure_at: Optional[datetime] = None
-    # Denormalised from relationships
-    application_name: Optional[str] = None
-    server_hostname: Optional[str] = None
-    comments: List[CommentOut] = []
-
-    class Config:
-        """Pydantic settings: read attributes from ORM objects."""
-        from_attributes = True
 
 
 class IncidentCreate(BaseModel):

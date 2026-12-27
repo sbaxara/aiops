@@ -7,7 +7,6 @@ Reads from the most recent ssl metric stored by the SSL monitor agent.
 """
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.orm import Session
-from typing import Optional
 import logging
 from datetime import datetime, timedelta
 
@@ -42,7 +41,7 @@ async def get_ssl_certificates(
     unpacks the metric_data JSON into a structured report response.
     """
     try:
-        from axara.community.database.models import Metric, Server
+        from axara.community.database.models import Metric
         from axara.community.database.repositories.server_repo import ServerRepository
 
         # Verify server exists
@@ -98,7 +97,6 @@ async def get_ssl_certificates(
             "weak_protocol":       0,
         }
 
-        now = datetime.utcnow()
         critical_threshold = 7    # defaults — not stored in metric, use sensible values
         warning_threshold  = 30
 
