@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Axara Pty Ltd.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import { Settings, Save, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import * as edition from '@edition';      // extra Settings sections of the edition
+import * as edition from '@edition';      // extra Settings tabs of the edition
 
 // Load the server configuration.
 const fetchConfig = async () => (await axios.get('/api/v1/config/server')).data;
@@ -78,6 +79,28 @@ function AllowlistField({ label, value, onChange, hint, disabled = false }) {
   );
 }
 
+// Core tabs of the page; an edition adds its own after them (edition.settingsTabs).
+const CORE_TABS = [
+  { id: 'general', label: 'General' },
+  { id: 'llm',     label: 'LLM / AI' },
+];
+
+// Tab bar of the page.
+function Tabs({ tabs, active, onSelect }) {
+  return (
+    <div role="tablist" className="flex gap-1 border-b border-gray-700">
+      {tabs.map(t => (
+        <button key={t.id} role="tab" aria-selected={active === t.id} onClick={() => onSelect(t.id)}
+                className={`px-4 py-2 text-sm -mb-px border-b-2 transition-colors ${
+                  active === t.id ? 'border-blue-500 text-white'
+                                  : 'border-transparent text-gray-400 hover:text-gray-200'}`}>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // Server configuration page (editable by admins).
 export default function Configuration() {
   const { user } = useAuth();
@@ -85,6 +108,10 @@ export default function Configuration() {
   const [saved,   setSaved]   = useState(false);
   const [error,   setError]   = useState('');
   const [config,  setConfig]  = useState(null);
+  const [params,  setParams]  = useSearchParams();
+  const tabs = [...CORE_TABS, ...(edition.settingsTabs ?? [])];
+  const tab  = tabs.some(t => t.id === params.get('tab')) ? params.get('tab') : 'general';
+  const selectTab = (id) => setParams(id === 'general' ? {} : { tab: id }, { replace: true });
 
   const { data: configData, isLoading, refetch } = useQuery({
     queryKey: ['server-config'],
@@ -166,6 +193,9 @@ export default function Configuration() {
         </div>
       )}
 
+      <Tabs tabs={tabs} active={tab} onSelect={selectTab} />
+
+      {tab === 'general' && (<>
       {/* Incident Settings */}
       <Section title="Incident Management">
         <Field
@@ -239,7 +269,10 @@ export default function Configuration() {
         </p>
       </Section>
 
+      </>)}
+
       {/* LLM */}
+      {tab === 'llm' && (
       <Section title="LLM / AI Settings">
         <Field
           label="Ollama URL"
@@ -288,11 +321,13 @@ export default function Configuration() {
         />
       </Section>
 
-      {/* Edition settings sections */}
-      {edition.SettingsSections && (
-        <edition.SettingsSections config={config} set={set} isAdmin={isAdmin}
-                                  Section={Section} Field={Field} AllowlistField={AllowlistField} />
       )}
+
+      {/* Edition tabs */}
+      {tabs.filter(x => x.Component && x.id === tab).map(({ id, Component }) => (
+        <Component key={id} config={config} set={set} isAdmin={isAdmin}
+                   Section={Section} Field={Field} AllowlistField={AllowlistField} />
+      ))}
     </div>
   );
 }
