@@ -47,11 +47,31 @@ def test_installer_has_no_eula_or_licence_options(capsys):
     assert "--target" in out and "--accept-eula" not in out and "--licence" not in out
 
 
-def test_bundle_and_key_names():
-    """Community bundles and keys are named apart from the Enterprise ones."""
+def test_unsigned_by_design():
+    """Community bundles are named apart from the Enterprise ones and are not signed: no
+    signing key, no GnuPG, no signature options in the build or the installer."""
     build = _load("build_offline_package")
     assert build.BUNDLE_PREFIX == "axara-aiops-community"
-    text = (RELEASE / "build_offline_package.py").read_text(encoding="utf-8")
-    assert "axara-community-release-public-key.asc" in text and '"Dockerfile"' in text
-    assert "AXARA_COMMUNITY_SIGN_KEY" in (RELEASE / "build_package.sh").read_text(encoding="utf-8")
-    assert "AXARA_COMMUNITY_SIGN_KEY" in (RELEASE / "build_package.bat").read_text(encoding="utf-8")
+    for f in ("build_offline_package.py", "install_offline.py", "build_package.sh", "build_package.bat"):
+        text = (RELEASE / f).read_text(encoding="utf-8").lower()
+        assert "gpg" not in text and "--sign-key" not in text and "--pubkey" not in text and "fingerprint" not in text, f
+    assert '"Dockerfile"' in (RELEASE / "build_offline_package.py").read_text(encoding="utf-8")
+
+
+def test_verify_checks_every_file(tmp_path):
+    """verify_bundle refuses a missing or changed file and a path that escapes the bundle."""
+    import hashlib
+    import json
+    inst = _load("install_offline")
+    (tmp_path / "MANIFEST.json").write_text(json.dumps({"version": "1.0.0"}), encoding="utf-8")
+    (tmp_path / "a.txt").write_text("hello", encoding="utf-8")
+    sums = lambda body: (tmp_path / "SHA256SUMS").write_text(body, encoding="utf-8")   # noqa: E731
+    good = f"{hashlib.sha256(b'hello').hexdigest()}  a.txt\n"
+    sums(good)
+    assert inst.verify_bundle(tmp_path)["version"] == "1.0.0"
+    (tmp_path / "a.txt").write_text("changed", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        inst.verify_bundle(tmp_path)
+    sums(good.replace("a.txt", "../escape.txt"))
+    with pytest.raises(SystemExit):
+        inst.verify_bundle(tmp_path)

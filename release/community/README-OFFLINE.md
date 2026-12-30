@@ -4,42 +4,34 @@ This bundle installs or upgrades the Axara AIOps **Community edition** on hosts 
 internet access**. It is free software under the GNU AGPL v3 or later (`LICENSE`); there is no
 EULA to accept and no licence file.
 It contains container images, the LLM model, the application, and the compiled
-agent for Windows and Linux. Every file is listed in `SHA256SUMS`, which is signed with Axara's
-Community release key.
+agent for Windows and Linux. Every file is listed in `SHA256SUMS`. The Community bundle is not
+signed: download it only from the Axara AIOps release page.
 
-You need, from Axara, **separately from this bundle**:
-- the release public key `axara-community-release-public-key.asc`, and
-- the key **fingerprint**, via a different channel (contract, support portal, phone).
+## 1. Check the download before running anything
 
-Never trust a key or fingerprint that arrived inside the bundle itself.
-
-## 1. Verify before running anything
-
-The installer verifies the bundle too. Because the installer is itself part of the
-bundle, check the signature independently first, using your own GnuPG.
-
-Linux:
+If you received the single-file archive, compare its SHA-256 with the one on the release page
+before extracting it:
 ```
-gpg --import axara-community-release-public-key.asc
-gpg --fingerprint                       # compare with the fingerprint Axara gave you
-gpg --verify SHA256SUMS.asc SHA256SUMS  # must say "Good signature"
-sha256sum -c SHA256SUMS                 # every line must say OK
+sha256sum axara-aiops-community-<version>.tar            (Linux)
+certutil -hashfile axara-aiops-community-<version>.tar SHA256   (Windows)
 ```
-Windows (Gpg4win installed): same `gpg` commands in a terminal; then
-`python install_offline.py verify --pubkey axara-community-release-public-key.asc --fingerprint "<FPR>"`.
-
-If you received the single-file archive, verify it before extracting:
-`gpg --verify axara-aiops-community-<version>.tar.asc axara-aiops-community-<version>.tar`
+Inside the bundle, every file must match `SHA256SUMS`:
+```
+sha256sum -c SHA256SUMS                 (Linux: every line must say OK)
+python install_offline.py verify        (any OS)
+```
+The installer runs the same check before it installs anything. It catches a damaged or
+incomplete copy; only the release page's checksum tells you the archive is the one published.
 
 ## 2. Requirements
-- Docker Engine with **Docker Compose 2.24+**; Python 3.9+; GnuPG (Gpg4win on Windows).
+- Docker Engine with **Docker Compose 2.24+**; Python 3.9+.
 - Disk: images plus the model need roughly 40 GB free, plus room for data.
 - NVIDIA GPU + container toolkit recommended for the LLM.
 
 ## 3. Install the server
 ```
-sh install.sh server --target /opt/axara --pubkey ../axara-community-release-public-key.asc --fingerprint "<FPR>"
-install.bat   server --target C:\Axara   --pubkey ..\axara-community-release-public-key.asc --fingerprint "<FPR>"
+sh install.sh server --target /opt/axara
+install.bat   server --target C:\Axara  
 ```
 Install into an **empty folder**: a fresh install
 refuses a `--target` that already holds other files unless you pass `--force`.
@@ -77,7 +69,7 @@ The installer:
 2. stops the stack and copies the new application files. It keeps `.env`,
    `data/`, `certs/`, `branding/` and the agent `config/bootstrap.yaml`.
    Server source code and per-agent `config/<server-id>/` folders left by bundles
-   before 3.1 are removed: the server runs only the signed image, and those folders
+   before 3.1 are removed: the server runs only the image, and those folders
    held plaintext credentials (they now live in `data/agent-config/`).
 3. loads the new images, applies database migrations (`python manage.py migrate`), and
    restarts.
@@ -115,8 +107,8 @@ and add `--with-browser`. Other options: `--app-name`, `--environment`, `--no-se
 
 **On a host that has Python 3.9+**, the bundle installer does the same in one step:
 ```
-sh install.sh agent --target /opt/axara --pubkey ../axara-community-release-public-key.asc --fingerprint "<FPR>" --server-url https://<server>:9090 --server-ca <server.crt> --enrol-token-file enrol-token.txt
-install.bat  agent --target C:\Axara   --pubkey ..\axara-community-release-public-key.asc --fingerprint "<FPR>" --server-url https://<server>:9090 --server-ca <server.crt> --enrol-token-file enrol-token.txt
+sh install.sh agent --target /opt/axara --server-url https://<server>:9090 --server-ca <server.crt> --enrol-token-file enrol-token.txt
+install.bat  agent --target C:\Axara   --server-url https://<server>:9090 --server-ca <server.crt> --enrol-token-file enrol-token.txt
 ```
 (add `--with-browser` for browser monitors).
 

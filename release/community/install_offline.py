@@ -6,20 +6,17 @@ Axara AIOps Community edition offline installer (customer side, no internet requ
 The Community edition is licensed under the GNU AGPL (LICENSE in this bundle): there is no
 EULA to accept and no licence file.
 
-    install verify  --pubkey axara-release-public-key.asc --fingerprint "ABCD 1234 …"
-    install server  --target /opt/axara   --pubkey … --fingerprint …   [--hostname monitoring.corp.local]
-    install agent   --target /opt/axara   --pubkey … --fingerprint …   --enrol-token-file token.txt
+    install verify
+    install server  --target /opt/axara   [--hostname monitoring.corp.local]
+    install agent   --target /opt/axara   --enrol-token-file token.txt
     install uninstall server --target /opt/axara [--remove-images]
     install uninstall agent  --target /opt/axara [--force]
 
-Every command first verifies the bundle:
-  1. the GPG signature on SHA256SUMS, in an ISOLATED temporary keyring containing
-     only the key you supplied (your own keyring is never consulted or modified);
-  2. that the signer's fingerprint equals the one Axara gave you out-of-band
-     (--fingerprint, or interactive confirmation);
-  3. the SHA-256 of every file listed in SHA256SUMS (paths that would escape the
-     bundle are rejected).
-Nothing is installed unless all three pass.
+Every command first checks the bundle: the SHA-256 of every file listed in SHA256SUMS (paths
+that would escape the bundle are rejected). Nothing is installed unless every file matches. The
+Community bundle is not signed: this catches a damaged or incomplete copy, not a deliberate
+change, so download it only from the Axara AIOps release page and compare the archive's SHA-256
+with the one published there.
 
 `server` installs or upgrades the central server:
   fresh:   copy app → load images → import model → hardened compose → TLS cert
@@ -44,7 +41,6 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import tempfile
 import time
 from pathlib import Path, PurePosixPath
 
@@ -57,7 +53,7 @@ OWN_TOP_LEVEL = {"bootstrap.sh", "bootstrap.bat", "docs", "monitoring-server", "
                  "backups"}
 
 # Server source shipped by bundles before 3.1 (the slim bundle ships none). Removed on upgrade:
-# production runs code from the signed image only, and config/<server-id>/ held plaintext
+# production runs code from the image only, and config/<server-id>/ held plaintext
 # credentials (monitors.yaml now lives in data/agent-config and is regenerated from the DB).
 LEGACY_SERVER_PATHS = ["api", "dca", "common", "database", "processing", "incident_management",
                        "notification", "reporting", "vector_store", "utils", "static", "config",
@@ -126,50 +122,6 @@ def run(cmd, **kw):
 
 # ================================================================== verification
 
-def gpg_binary():
-    """Path of the GnuPG executable (exits when GnuPG is missing).
-
-    Returns:
-        Path string.
-    """
-    g = shutil.which("gpg") or shutil.which("gpg2")
-    if not g and os.name == "nt":
-        for c in (r"C:\Program Files (x86)\GnuPG\bin\gpg.exe", r"C:\Program Files\GnuPG\bin\gpg.exe"):
-            if os.path.exists(c):
-                g = c
-                break
-    if not g:
-        die("GnuPG is required to verify the bundle (Linux: install gnupg; Windows: Gpg4win).")
-    return g
-
-
-def norm_fpr(f):
-    """A key fingerprint as upper-case hex without spaces.
-
-    Args:
-        f: Fingerprint as typed.
-
-    Returns:
-        Normalised fingerprint.
-    """
-    return re.sub(r"[^0-9A-Fa-f]", "", f or "").upper()
-
-
-def parse_status(status: str):
-    """Return (ok, signing_fpr, primary_fpr, reason) from gpg --status-fd output."""
-    bad = [t for t in ("BADSIG", "ERRSIG", "EXPKEYSIG", "REVKEYSIG", "NO_PUBKEY", "EXPSIG")
-           if f"[GNUPG:] {t}" in status]
-    if bad:
-        return False, None, None, "signature rejected by gpg: " + ", ".join(bad)
-    if "[GNUPG:] GOODSIG" not in status:
-        return False, None, None, "no good signature"
-    for line in status.splitlines():
-        if line.startswith("[GNUPG:] VALIDSIG"):
-            f = line.split()
-            return True, f[2].upper(), f[-1].upper(), None
-    return False, None, None, "no VALIDSIG status"
-
-
 def parse_sums(text: str):
     """Parse SHA256SUMS, rejecting paths that would leave the bundle.
 
@@ -213,52 +165,21 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def verify_bundle(pubkey, fingerprint, assume_yes=False, bundle: Path = BUNDLE):
-    """Verify the bundle signature, signer fingerprint and every file hash.
+def verify_bundle(bundle: Path = BUNDLE):
+    """Check every file of the bundle against SHA256SUMS.
 
     Args:
-        pubkey: Axara release public key file (obtained separately).
-        fingerprint: Expected signer fingerprint (asked interactively when None).
-        assume_yes: Accept the fingerprint without asking (only with --fingerprint).
         bundle: Bundle folder.
 
     Returns:
         The bundle manifest.
 
     Raises:
-        SystemExit: when any check fails (nothing is installed).
+        SystemExit: when a file is missing or differs (nothing is installed).
     """
-    sums, sig = bundle / "SHA256SUMS", bundle / "SHA256SUMS.asc"
-    if not sums.exists() or not sig.exists():
-        die("SHA256SUMS / SHA256SUMS.asc missing — this is not a complete signed bundle.")
-    if not pubkey or not Path(pubkey).exists():
-        die("--pubkey <axara-release-public-key.asc> is required (obtained separately from the bundle).")
-    gpg = gpg_binary()
-    home = tempfile.mkdtemp(prefix="axara-gpg-")
-    try:
-        subprocess.run([gpg, "--homedir", home, "--batch", "--quiet", "--import", str(pubkey)],
-                       check=True, capture_output=True)
-        res = subprocess.run([gpg, "--homedir", home, "--batch", "--status-fd", "1",
-                              "--verify", str(sig), str(sums)], capture_output=True, text=True)
-    finally:
-        subprocess.run(["gpgconf", "--homedir", home, "--kill", "all"], capture_output=True) \
-            if shutil.which("gpgconf") else None
-        shutil.rmtree(home, ignore_errors=True)
-    ok, signing_fpr, primary_fpr, reason = parse_status(res.stdout)
-    if not ok:
-        die(f"Signature verification FAILED: {reason}")
-    grouped = " ".join(primary_fpr[i:i + 4] for i in range(0, len(primary_fpr), 4))
-    if fingerprint:
-        if norm_fpr(fingerprint) not in (primary_fpr, signing_fpr):
-            die(f"Signer fingerprint {grouped} does NOT match the expected fingerprint. Do not install.")
-    elif assume_yes or not sys.stdin.isatty():
-        die("Non-interactive install requires --fingerprint (the value Axara gave you out-of-band).")
-    else:
-        say(f"Bundle signed by key: {grouped}")
-        if input("Does this EXACTLY match the fingerprint Axara gave you? [y/N] ").strip().lower() != "y":
-            die("Fingerprint not confirmed.")
-    say(f"Signature OK (signer {grouped})")
-
+    sums = bundle / "SHA256SUMS"
+    if not sums.exists():
+        die("SHA256SUMS is missing - this is not a complete bundle.")
     try:
         entries = parse_sums(sums.read_text(encoding="utf-8"))
     except ValueError as e:
@@ -518,7 +439,7 @@ def install_server(a):
     Args:
         a: Parsed command-line arguments.
     """
-    manifest = verify_bundle(a.pubkey, a.fingerprint, a.yes)
+    manifest = verify_bundle()
     version = manifest["version"]
     check_docker(manifest.get("compose_min_version", "2.24.0"))
     target = Path(a.target).resolve()
@@ -629,7 +550,7 @@ def install_agent(a):
     """Install the compiled agent on this host (no Python or Docker needed by the agent itself).
     Hosts without Python can instead copy agent/axara-agent-<ver>-<os>-x64.* from the bundle,
     extract it, and run `axara-agent install ...` (see README-OFFLINE.md)."""
-    manifest = verify_bundle(a.pubkey, a.fingerprint, a.yes)
+    manifest = verify_bundle()
     target = Path(a.target).resolve()
     show_licence(target)
     arch = platform.machine().lower()
@@ -798,9 +719,6 @@ def main(argv=None):
     u.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     for name in ("verify", "server", "agent"):
         p = sub.add_parser(name)
-        p.add_argument("--pubkey", required=True, help="Axara Community release public key (.asc), supplied separately")
-        p.add_argument("--fingerprint", help="expected signer fingerprint (from Axara, out-of-band)")
-        p.add_argument("--yes", action="store_true", help="non-interactive (requires --fingerprint)")
         if name in ("server", "agent"):
             p.add_argument("--target", required=True, help="install directory")
         if name == "agent":
@@ -828,8 +746,8 @@ def main(argv=None):
     if a.cmd == "uninstall":
         return uninstall_server(a) if a.component == "server" else uninstall_agent(a)
     if a.cmd == "verify":
-        m = verify_bundle(a.pubkey, a.fingerprint, a.yes)
-        say(f"Bundle Axara AIOps Community {m['version']} verified — safe to install.")
+        m = verify_bundle()
+        say(f"Bundle Axara AIOps Community {m['version']}: every file matches SHA256SUMS.")
     elif a.cmd == "server":
         install_server(a)
     else:

@@ -2,25 +2,23 @@
 # Copyright (c) 2026 Axara Pty Ltd.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Build a GPG-signed offline installation bundle for the Axara AIOps Community edition.
+Build an offline installation bundle for the Axara AIOps Community edition.
 
-Run once per release on a build machine WITH internet access, Docker and GnuPG:
+Run once per release on a build machine WITH internet access and Docker:
 
-    python release/community/build_offline_package.py --version 2.1.0 --sign-key community@axara.example --archive
+    python release/community/build_offline_package.py --version 2.1.0 --archive
 
-Sign with the Community release key, never the Enterprise one (one key per edition). The
-bundle is licensed under the AGPL (LICENSE inside it): no EULA and no licence file.
+The bundle is licensed under the AGPL (LICENSE inside it): no EULA, no licence file, and no
+signature (the code is public). Every file is listed in SHA256SUMS, and --archive writes the
+archive's SHA-256 next to it, to publish on the release page.
 
 The agent is compiled for Windows and Linux x86-64 (agent_build/build_agent.py): customers need no
 Python on agent hosts. The Windows agent must be built on Windows; the Linux agent is built in Docker.
 
 Outputs (in --out, default ./dist):
   axara-aiops-community-<version>/            the bundle (see README-OFFLINE.md inside)
-  axara-aiops-community-<version>.tar[.asc]   single-file transfer archive + signature (--archive)
-  axara-community-release-public-key.asc      public key — distribute SEPARATELY from the bundle
-and prints the signing-key fingerprint. Publish that fingerprint out-of-band
-(contract, support portal, phone) — the customer confirms it at install time.
-Shipping the key inside the bundle would let an attacker swap key and contents together.
+  axara-aiops-community-<version>.tar         single-file transfer archive (--archive)
+  axara-aiops-community-<version>.tar.sha256  its SHA-256, to publish with the release
 
 Never included: .env, data/, logs/, certs (private keys), virtualenvs, .git,
 node_modules, per-server generated monitors.yaml, agent identity files, dev-only scripts.
@@ -378,7 +376,7 @@ def build_agent_packages(bundle: Path, version: str, oses, browser: bool):
     return packages
 
 
-# ------------------------------------------------------------------ signing
+# ------------------------------------------------------------------ checksums
 
 def normalise_scripts(bundle: Path):
     """Shell scripts must have LF line endings to run on Linux, whatever OS built the bundle."""
@@ -404,36 +402,16 @@ def write_sums(bundle: Path):
     """Write SHA256SUMS for every bundle file (LF line endings)."""
     lines = []
     for p in sorted(bundle.rglob("*")):
-        if p.is_file() and p.name not in ("SHA256SUMS", "SHA256SUMS.asc"):
+        if p.is_file() and p.name != "SHA256SUMS":
             lines.append(f"{sha256_file(p)}  {p.relative_to(bundle).as_posix()}")
     # LF line endings on every OS, so `sha256sum -c` works on Linux for bundles built on Windows.
     (bundle / "SHA256SUMS").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     return len(lines)
 
 
-GPG = "gpg"   # resolved by preflight()
-
-
-def _find_gpg():
-    """The gpg executable (PATH, or the usual Windows install folders), or None."""
-    g = shutil.which("gpg") or shutil.which("gpg2")
-    if not g and os.name == "nt":
-        for c in (r"C:\Program Files (x86)\GnuPG\bin\gpg.exe", r"C:\Program Files\GnuPG\bin\gpg.exe"):
-            if os.path.exists(c):
-                return c
-    return g
-
-
 def preflight(a):
     """Check build-machine prerequisites before any long-running work; report all problems at once."""
-    global GPG
     problems = []
-    g = _find_gpg()
-    if g:
-        GPG = g
-    else:
-        problems.append("GnuPG not found. Windows: install Gpg4win (https://gpg4win.org) and open a new "
-                        "terminal; Linux: install the 'gnupg' package; macOS: brew install gnupg.")
     if not a.skip_images:
         if not shutil.which("docker"):
             problems.append("Docker not found (needed to build and save images). Install Docker Desktop / "
@@ -465,100 +443,13 @@ def preflight(a):
                         "repository only (the Enterprise bundle has its own build).")
     if problems:
         raise SystemExit("Build prerequisites missing:\n  - " + "\n  - ".join(problems))
-    log(f"preflight ok (gpg: {GPG})")
-
-
-def key_fingerprint(key: str) -> str:
-    """Fingerprint of a GPG secret key.
-
-    Raises:
-        SystemExit: when no such secret key exists.
-    """
-    r = subprocess.run([GPG, "--batch", "--with-colons", "--list-secret-keys", key],
-                       capture_output=True, text=True)
-    if r.returncode != 0:
-        raise SystemExit(f"No GPG secret key found for {key!r}. Create one (e.g. gpg --quick-gen-key "
-                         f"\"Name <{key}>\" rsa3072 sign 1y) or check: gpg --list-secret-keys")
-    out = r.stdout
-    fprs = [l.split(":")[9] for l in out.splitlines() if l.startswith("fpr:")]
-    if not fprs:
-        raise SystemExit(f"No GPG key found for {key!r}")
-    return fprs[0]          # primary key fingerprint
-
-
-CACHE_TTL_MIN_S = 4 * 3600      # a full build takes hours; the passphrase must outlast it
-
-
-def agent_cache_ttls(gpgconf_output: str) -> dict:
-    """gpg-agent's passphrase cache times from `gpgconf --list-options gpg-agent`.
-
-    Args:
-        gpgconf_output: The command's output (colon-separated fields; the default is field 8
-            and a configured value field 10).
-
-    Returns:
-        {"default-cache-ttl": seconds, "max-cache-ttl": seconds} for the options found.
-    """
-    out = {}
-    for line in gpgconf_output.splitlines():
-        f = line.split(":")
-        if len(f) > 9 and f[0] in ("default-cache-ttl", "max-cache-ttl"):
-            v = f[9] or f[7]
-            if v.isdigit():
-                out[f[0]] = int(v)
-    return out
-
-
-def check_signing(key: str):
-    """Sign a small test file with the release key before any long work: GnuPG asks for the
-    passphrase now, while the operator is there, and a missing key or wrong passphrase fails
-    in seconds. Warns when gpg-agent would forget the passphrase before the final signing.
-
-    Args:
-        key: --sign-key value.
-
-    Raises:
-        SystemExit: when the test signature cannot be made or does not verify.
-    """
-    log(f"test signature with {key} (enter the key's passphrase if GnuPG asks)")
-    with tempfile.TemporaryDirectory(prefix="axara-signcheck-") as d:
-        probe = Path(d) / "probe.txt"
-        probe.write_text("axara release signing check\n", encoding="utf-8")
-        r = subprocess.run([GPG, "--batch", "--yes", "--local-user", key, "--armor", "--detach-sign",
-                            "--output", str(probe) + ".asc", str(probe)], capture_output=True, text=True)
-        v = subprocess.run([GPG, "--batch", "--verify", str(probe) + ".asc", str(probe)],
-                           capture_output=True, text=True) if r.returncode == 0 else r
-    if r.returncode != 0 or v.returncode != 0:
-        raise SystemExit(f"GnuPG could not sign with {key!r} - nothing was built.\n"
-                         f"{(r.stderr or v.stderr).strip()}\n"
-                         "Check the passphrase, or that the key exists: gpg --list-secret-keys")
-    gpgconf = Path(GPG).with_name("gpgconf.exe" if os.name == "nt" else "gpgconf")
-    gpgconf = str(gpgconf) if gpgconf.exists() else shutil.which("gpgconf")
-    if not gpgconf:
-        return
-    ttl = agent_cache_ttls(subprocess.run([gpgconf, "--list-options", "gpg-agent"],
-                                          capture_output=True, text=True).stdout)
-    short = {k: s for k, s in ttl.items() if s < CACHE_TTL_MIN_S}
-    if short:
-        log("WARNING: gpg-agent forgets the passphrase after "
-            + ", ".join(f"{k} {s // 60} min" for k, s in short.items())
-            + "; the final signing hours from now may ask again and time out if nobody answers. "
-              "To keep it for 4 hours, add 'default-cache-ttl 14400' and 'max-cache-ttl 14400' to "
-            + ("%APPDATA%\\gnupg\\gpg-agent.conf" if os.name == "nt" else "~/.gnupg/gpg-agent.conf")
-            + " and run 'gpgconf --reload gpg-agent' before the next build, or be here to answer the "
-              "prompt at the end.")
-
-
-def gpg_sign(path: Path, key: str):
-    """Write an armored detached signature next to a file."""
-    run([GPG, "--batch", "--yes", "--local-user", key, "--armor", "--detach-sign",
-         "--output", str(path) + ".asc", str(path)])
+    log("preflight ok")
 
 
 # ------------------------------------------------------------------ main
 
 def main(argv=None):
-    """Command-line entry point: build, checksum and sign the Community offline bundle.
+    """Command-line entry point: build and checksum the Community offline bundle.
 
     Args:
         argv: Arguments (default sys.argv[1:]).
@@ -568,7 +459,6 @@ def main(argv=None):
     """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", required=True)
-    ap.add_argument("--sign-key", required=True, help="GPG key id / email of the Community release signing key")
     ap.add_argument("--out", default=str(ROOT / "dist"))
     ap.add_argument("--model", default=os.getenv("LLM_MODEL", "gemma4:26b"))
     ap.add_argument("--ollama-models-dir", default=None,
@@ -581,7 +471,7 @@ def main(argv=None):
     ap.add_argument("--skip-images", action="store_true", help="(testing / agent-only refresh)")
     ap.add_argument("--skip-model", action="store_true")
     ap.add_argument("--skip-agent", action="store_true", help="(testing) bundle without agents")
-    ap.add_argument("--archive", action="store_true", help="also produce a signed single .tar")
+    ap.add_argument("--archive", action="store_true", help="also produce a single .tar and its .sha256")
     a = ap.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", a.version) or ".." in a.version:
         raise SystemExit(f"Invalid --version {a.version!r}: letters, digits, '.', '_' and '-' only")
@@ -590,8 +480,6 @@ def main(argv=None):
     # docker-compose.yml requires DB_PASSWORD (${DB_PASSWORD:?}); `compose config/build` only
     # interpolate it, nothing is baked into images. Placeholder for this process only.
     os.environ.setdefault("DB_PASSWORD", "build-time-placeholder")
-    fpr = key_fingerprint(a.sign_key)               # fail fast before hours of work
-    check_signing(a.sign_key)                       # passphrase now, while someone is there
     models_dir = None if a.skip_model else ensure_model(a)
     out = Path(a.out).resolve()
     bundle = out / f"{BUNDLE_PREFIX}-{a.version}"
@@ -612,7 +500,7 @@ def main(argv=None):
         manifest = {
             "product": "Axara AIOps", "edition": "community", "version": a.version,
             "created_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "signer_fingerprint": fpr, "compose_min_version": "2.24.0",
+            "signed": False, "compose_min_version": "2.24.0",
             "images": images, "model": model, "agent_packages": agents,
             "build_host": {"python": platform.python_version(), "platform": platform.platform()},
         }
@@ -620,32 +508,27 @@ def main(argv=None):
 
         normalise_scripts(bundle)
         n = write_sums(bundle)
-        gpg_sign(bundle / "SHA256SUMS", a.sign_key)
-        log(f"signed SHA256SUMS ({n} files)")
-
-        pub = out / "axara-community-release-public-key.asc"
-        with open(pub, "wb") as f:
-            subprocess.run([GPG, "--batch", "--armor", "--export", a.sign_key], check=True, stdout=f)
+        log(f"SHA256SUMS written ({n} files)")
 
         if a.archive:
             arc = out / f"{BUNDLE_PREFIX}-{a.version}.tar"
             with tarfile.open(arc, "w") as tar:
                 tar.add(bundle, arcname=bundle.name, filter=_tar_modes)
-            gpg_sign(arc, a.sign_key)
-            log(f"archive: {arc} (+ .asc)")
+            digest = sha256_file(arc)
+            Path(str(arc) + ".sha256").write_bytes(f"{digest}  {arc.name}\n".encode("utf-8"))
+            log(f"archive: {arc} (+ .sha256)")
 
-        grouped = " ".join(fpr[i:i + 4] for i in range(0, len(fpr), 4))
         print("\n" + "=" * 72)
         print(f"Bundle ready: {bundle}")
-        print(f"Public key  : {pub}   (ship separately from the bundle)")
-        print(f"Fingerprint : {grouped}")
-        print("Publish this fingerprint out-of-band; customers confirm it at install time.")
+        if a.archive:
+            print(f"Archive     : {arc}")
+            print(f"SHA-256     : {digest}   (publish it with the release)")
         print("=" * 72)
     except BaseException:
         # never leave a half-built bundle behind (it would block the re-run)
         log(f"build failed - removing partial bundle {bundle}")
         shutil.rmtree(bundle, ignore_errors=True)
-        for leftover in (out / f"{BUNDLE_PREFIX}-{a.version}.tar", out / f"{BUNDLE_PREFIX}-{a.version}.tar.asc"):
+        for leftover in (out / f"{BUNDLE_PREFIX}-{a.version}.tar", out / f"{BUNDLE_PREFIX}-{a.version}.tar.sha256"):
             leftover.unlink(missing_ok=True)
         raise
     return 0

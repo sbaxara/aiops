@@ -58,7 +58,7 @@ bootstrap.sh / .bat    one-shot server set-up (see monitoring-server/README.md)
 monitoring-server/     server, dashboard, database migrations, monitor templates
 monitoring-agent/      agent source
 release/agent_build/   build script for the compiled agent executable
-release/community/     signed offline install bundle: server images, Windows and Linux agents
+release/community/     offline install bundle: server images, Windows and Linux agents
                        (see release/community/BUILDING.md)
 ```
 
