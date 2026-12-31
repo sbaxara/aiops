@@ -4,10 +4,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
-import {
-  Server, CheckCircle, XCircle, AlertTriangle,
-  RefreshCw, Search, Clock
-} from 'lucide-react';
+import { Server, RefreshCw, Search, Clock } from 'lucide-react';
+import { HealthIcon, HealthBadge } from '../constants';
 
 // Load all agents.
 const fetchServers = async () => {
@@ -15,27 +13,8 @@ const fetchServers = async () => {
   return data;
 };
 
-// Icon for a server status.
-function StatusIcon({ status }) {
-  if (status === 'healthy')  return <CheckCircle  size={16} className="text-green-400" />;
-  if (status === 'failed')   return <XCircle      size={16} className="text-red-400" />;
-  return                            <AlertTriangle size={16} className="text-yellow-400" />;
-}
-
-// Badge for a server status.
-function StatusBadge({ status }) {
-  const styles = {
-    healthy:  'bg-green-500/20  text-green-400  border-green-500/30',
-    degraded: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
-    failed:   'bg-red-500/20    text-red-400    border-red-500/30',
-    unknown:  'bg-gray-500/20   text-gray-400   border-gray-500/30',
-  };
-  return (
-    <span className={`px-2 py-0.5 rounded-full text-xs border ${styles[status] ?? styles.unknown}`}>
-      {status ?? 'unknown'}
-    </span>
-  );
-}
+// Sort order of health: the worst first when sorting descending.
+const HEALTH_RANK = { healthy: 0, unknown: 1, degraded: 2, critical: 3 };
 
 // Agent list with search and sorting.
 export default function Servers() {
@@ -69,7 +48,9 @@ export default function Servers() {
     .sort((a, b) => {
       // Nested field support: application.name
       const get = (obj, field) =>
-        field === 'application' ? (obj.application?.name ?? '') : (obj[field] ?? '');
+        field === 'application' ? (obj.application?.name ?? '')
+        : field === 'health'    ? (HEALTH_RANK[obj.health] ?? 1)
+        : (obj[field] ?? '');
       const av = get(a, sortField);
       const bv = get(b, sortField);
       const cmp = String(av).localeCompare(String(bv), undefined, { numeric: true });
@@ -126,7 +107,7 @@ export default function Servers() {
           <table className="w-full">
             <thead>
               <tr className="border-b border-gray-700 text-left">
-                {[['status','Status'],['hostname','Hostname'],['ip_address','IP Address'],
+                {[['health','Health'],['hostname','Hostname'],['ip_address','IP Address'],
                   ['os_type','OS'],['application','Application'],
                   ['last_heartbeat','Last Heartbeat'],['agent_version','Agent Version']
                 ].map(([field, label]) => (
@@ -149,8 +130,8 @@ export default function Servers() {
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <StatusIcon status={server.status} />
-                      <StatusBadge status={server.status} />
+                      <HealthIcon health={server.health} />
+                      <HealthBadge health={server.health} />
                     </div>
                   </td>
                   <td className="px-4 py-3 text-sm text-white font-medium">

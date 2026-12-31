@@ -5,6 +5,7 @@
  * Single source of truth for monitor types, colours, and status styles.
  * Import from this file rather than defining locally in each component.
  */
+import { CheckCircle, AlertTriangle, XCircle, HelpCircle } from 'lucide-react';
 
 // ── Monitor type labels ────────────────────────────────────────────────────
 export const TYPE_LABELS = {
@@ -59,6 +60,61 @@ export const INCIDENT_STATUS_STYLES = {
   resolved:    'bg-green-500/20 text-green-400 border-green-500/30',
   closed:      'bg-gray-500/20 text-gray-400 border-gray-500/30',
 };
+
+// ── Server health (healthy / degraded / critical / unknown) ────────────────
+// Health is not the agent's lifecycle status (active / decommissioned): the server sends
+// it as `health` on /agents/ and /dashboard/servers-health.
+export const HEALTH = {
+  healthy:  { label: 'Healthy',  Icon: CheckCircle,   icon: 'text-green-400',
+              badge: 'bg-green-500/20 text-green-400 border-green-500/30',
+              border: 'border-gray-700 hover:border-green-500/50' },
+  degraded: { label: 'Degraded', Icon: AlertTriangle, icon: 'text-yellow-400',
+              badge: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
+              border: 'border-yellow-500/40 hover:border-yellow-500/70' },
+  critical: { label: 'Critical', Icon: XCircle,       icon: 'text-red-400',
+              badge: 'bg-red-500/20 text-red-400 border-red-500/30',
+              border: 'border-red-500/40 hover:border-red-500/70' },
+  unknown:  { label: 'Unknown',  Icon: HelpCircle,    icon: 'text-gray-400',
+              badge: 'bg-gray-500/20 text-gray-400 border-gray-500/30',
+              border: 'border-gray-700 hover:border-gray-500/70' },
+};
+
+// What each health means, shown as the icon's tooltip.
+const HEALTH_HELP = {
+  healthy:  'Healthy: no open incident, metrics received in the last 15 minutes',
+  degraded: 'Degraded: open incident (not critical)',
+  critical: 'Critical: open critical incident',
+  unknown:  'Unknown: no metrics in the last 15 minutes',
+};
+
+/**
+ * Server health icon: green healthy, yellow degraded, red critical, grey unknown.
+ * @param {{health: string, size?: number}} props
+ * @returns {JSX.Element}
+ */
+export function HealthIcon({ health, size = 16 }) {
+  const h = HEALTH[health] ?? HEALTH.unknown;
+  const { Icon } = h;
+  return (
+    <span title={HEALTH_HELP[health] ?? HEALTH_HELP.unknown} className="inline-flex shrink-0">
+      <Icon size={size} className={h.icon} aria-label={h.label} />
+    </span>
+  );
+}
+
+/**
+ * Server health badge with the same colours as HealthIcon.
+ * @param {{health: string}} props
+ * @returns {JSX.Element}
+ */
+export function HealthBadge({ health }) {
+  const h = HEALTH[health] ?? HEALTH.unknown;
+  return (
+    <span className={`px-2 py-0.5 rounded-full text-xs border font-medium ${h.badge}`}>
+      {h.label}
+    </span>
+  );
+}
 
 // ── Shared reusable badge components ──────────────────────────────────────
 

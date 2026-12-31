@@ -88,7 +88,8 @@ class ServerResponse(BaseModel):
     os_type:         Optional[str]
     os_version:      Optional[str]
     agent_version:   Optional[str]
-    status:          Optional[str]
+    status:          Optional[str]        # lifecycle: active or decommissioned
+    health:          Optional[str] = None  # healthy, degraded, critical, unknown (None if removed)
     last_heartbeat:  Optional[datetime]
     created_at:      Optional[datetime]
     decommissioned_at: Optional[datetime] = None
@@ -134,12 +135,13 @@ def _audit(request: Optional[Request], action: str, *, actor_type: str, actor: O
                  details=details or {})
 
 
-def _server_dict(server: Server, application) -> Dict[str, Any]:
+def _server_dict(server: Server, application, health: Optional[str] = None) -> Dict[str, Any]:
     """A server row as the API returns it.
 
     Args:
         server: Server row.
         application: Its Application row, or None.
+        health: healthy, degraded, critical or unknown (None for a removed agent).
 
     Returns:
         JSON-ready dict including the decommissioned fields.
@@ -152,6 +154,7 @@ def _server_dict(server: Server, application) -> Dict[str, Any]:
         "os_version":        server.os_version,
         "agent_version":     server.agent_version,
         "status":            server.status,
+        "health":            health,
         "last_heartbeat":    server.last_heartbeat.isoformat() if server.last_heartbeat else None,
         "created_at":        server.created_at.isoformat() if server.created_at else None,
         "decommissioned_at": server.decommissioned_at.isoformat() if server.decommissioned_at else None,
@@ -174,12 +177,15 @@ def list_agents(include_decommissioned: bool = False, db: Session = Depends(get_
         if not include_decommissioned:
             q = q.filter(lifecycle.not_decommissioned())
         servers = q.all()
+        from axara.community.database.repositories.server_health import server_health
+        healths = server_health(db, [s.id for s in servers
+                                     if s.status != lifecycle.DECOMMISSIONED])
 
         result = []
         for server in servers:
             application = ServerRepository(db).application_of(server.id)
 
-            result.append(_server_dict(server, application))
+            result.append(_server_dict(server, application, healths.get(server.id)))
 
         return result
     except Exception as e:
@@ -291,8 +297,11 @@ def get_agent(server_id: str, db: Session = Depends(get_db),
             raise HTTPException(status_code=404, detail="Server not found")
 
         application = server_repo.application_of(server_id)
+        from axara.community.database.repositories.server_health import server_health
+        health = (None if server.status == lifecycle.DECOMMISSIONED
+                  else server_health(db, [server.id]).get(server.id))
 
-        return _server_dict(server, application)
+        return _server_dict(server, application, health)
 
     except HTTPException:
         raise

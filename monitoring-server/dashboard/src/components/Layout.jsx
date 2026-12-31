@@ -42,6 +42,27 @@ const coreNavItems = [
 ];
 const navItems = mergeNav(coreNavItems, edition.navItems);
 
+// Pages opened from the user menu (not in the sidebar), for the header title.
+const menuPages = [
+  { path: '/user-approvals',  label: 'User Management' },
+  { path: '/agent-enrolment', label: 'Agent enrolment' },
+  { path: '/audit-log',       label: 'Audit Log' },
+];
+
+/**
+ * Header title for a path: the sidebar or user-menu page it belongs to (its own page or
+ * one under it, e.g. /servers/<id> → Servers), else Dashboard.
+ * @param {string} pathname
+ * @returns {string}
+ */
+function pageTitle(pathname) {
+  if (pathname === '/') return 'Dashboard';
+  const match = [...navItems, ...menuPages, ...edition.adminMenuItems]
+    .filter(i => i.path !== '/' && (pathname === i.path || pathname.startsWith(i.path + '/')))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+  return match?.label ?? 'Dashboard';
+}
+
 // One sidebar link, highlighted when its route is active.
 function NavItem({ item, collapsed }) {
   const location = useLocation();
@@ -262,7 +283,7 @@ function Header() {
     <header className="flex items-center justify-between px-6 py-3 bg-gray-800 border-b border-gray-700">
       {/* Page title */}
       <h1 className="text-white font-semibold text-base">
-        {navItems.find(i => i.path === location.pathname)?.label ?? 'Dashboard'}
+        {pageTitle(location.pathname)}
       </h1>
 
       {/* Right side */}

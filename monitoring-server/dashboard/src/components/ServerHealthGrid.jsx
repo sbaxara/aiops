@@ -1,17 +1,8 @@
 // Copyright (c) 2026 Axara Pty Ltd.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useNavigate } from 'react-router-dom';
-import {
-  Server, CheckCircle, XCircle, AlertTriangle,
-  Cpu, MemoryStick, HardDrive, Clock
-} from 'lucide-react';
-
-// Icon for a server health status (healthy, failed, else degraded).
-function StatusIcon({ status }) {
-  if (status === 'healthy')  return <CheckCircle  size={14} className="text-green-400" />;
-  if (status === 'failed')   return <XCircle      size={14} className="text-red-400"   />;
-  return                            <AlertTriangle size={14} className="text-yellow-400" />;
-}
+import { Server, Cpu, MemoryStick, HardDrive, Clock } from 'lucide-react';
+import { HEALTH, HealthIcon } from '../constants';
 
 // Percentage bar coloured by metric status.
 function MetricBar({ value, status }) {
@@ -36,11 +27,7 @@ function ServerCard({ server }) {
   const navigate = useNavigate();
   const m = server.latest_metrics ?? {};
 
-  const borderColor = {
-    healthy:  'border-gray-700 hover:border-green-500/50',
-    degraded: 'border-yellow-500/40 hover:border-yellow-500/70',
-    failed:   'border-red-500/40   hover:border-red-500/70',
-  }[server.status] ?? 'border-gray-700';
+  const borderColor = (HEALTH[server.health] ?? HEALTH.unknown).border;
 
   return (
     <div
@@ -61,7 +48,7 @@ function ServerCard({ server }) {
             </p>
           </div>
         </div>
-        <StatusIcon status={server.status} />
+        <HealthIcon health={server.health} size={14} />
       </div>
 
       {/* Metrics */}

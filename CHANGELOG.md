@@ -33,6 +33,17 @@ convenient.
   archive's SHA-256 with the one on the release page.
 
 ### Fixed
+- **Server health icons.** The Servers list and the Dashboard's health matrix showed a yellow
+  warning for every working server: both read the agent's lifecycle status (`active`) instead
+  of its health. The server now sends `health` on `/api/v1/agents/` and `/api/v1/agents/{id}`
+  as well as `/api/v1/dashboard/servers-health`, from one rule: **critical** (red, an open
+  critical incident), **degraded** (yellow, another open incident), **unknown** (grey, no
+  metrics in the last 15 minutes) and **healthy** (green). The Servers list has a Health
+  column (sorted worst first) and the icon's tooltip says what each health means. `status`
+  stays the lifecycle (`active` or `decommissioned`).
+- The page title in the top bar said "Dashboard" on User Management, Agent enrolment, Audit
+  Log and on detail pages such as a server or incident. It now names the page (a detail page
+  shows its section, for example Servers).
 - After an upgrade a browser could keep showing the previous dashboard: nginx sent `index.html`
   without a `Cache-Control` header, so browsers could reuse a cached copy. It is now sent with
   `Cache-Control: no-cache` (checked on every visit; unchanged pages are a quick 304). The

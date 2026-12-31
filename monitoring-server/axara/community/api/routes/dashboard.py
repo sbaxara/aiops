@@ -103,6 +103,9 @@ def get_servers_health(db: Session = Depends(get_db)):
         _registry = get_registry()
         _excluded = _registry.health_summary_excluded_types()
 
+        from axara.community.database.repositories.server_health import server_health
+        healths = server_health(db, [s.id for s in servers])
+
         result = []
         for server in servers:
             application = ServerRepository(db).application_of(server.id)
@@ -134,17 +137,7 @@ def get_servers_health(db: Session = Depends(get_db)):
                 Incident.server_id == server.id,
                 Incident.status.in_(["open", "in_progress"])
             ).scalar() or 0
-
-            health = "healthy"
-            if open_count > 0:
-                has_critical = db.query(Incident).filter(
-                    Incident.server_id == server.id,
-                    Incident.status.in_(["open", "in_progress"]),
-                    Incident.severity == "critical"
-                ).first()
-                health = "critical" if has_critical else "degraded"
-            elif not latest_metrics:
-                health = "unknown"
+            health = healths.get(server.id, "unknown")
 
             result.append({
                 "id":             server.id,
