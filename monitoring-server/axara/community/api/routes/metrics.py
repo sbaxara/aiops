@@ -4,7 +4,7 @@
 Metrics API Routes
 Handles metrics ingestion from monitoring agents
 """
-from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Request
+from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Query, Request
 from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
 from datetime import datetime
@@ -225,6 +225,115 @@ def process_all_metrics_state(metrics: List[Dict[str, Any]]):
                 logger.error(f"State machine error for metric {metric_data.get('monitor_config_id')}: {e}", exc_info=True)
     finally:
         db.close()
+
+
+# ------------------------------------------------------------------ Monitor Report
+
+def _report_filter(application: str, environment: str, hostname: str, metric_type: str,
+                   status: str, hours: Optional[int], sort: str, direction: str):
+    """Validate the Monitor Report query into a ReportFilter (400 on a bad sort or status)."""
+    from axara.community.database.repositories import metric_report as mr
+    from axara.community.plugins.loader import get_registry
+    if sort not in mr.SORT_FIELDS:
+        raise HTTPException(status_code=400, detail=f"sort must be one of {', '.join(mr.SORT_FIELDS)}")
+    if direction not in ("asc", "desc"):
+        raise HTTPException(status_code=400, detail="direction must be asc or desc")
+    if status and status not in mr.STATUSES:
+        raise HTTPException(status_code=400, detail=f"status must be one of {', '.join(mr.STATUSES)}")
+    aliases = get_registry().metric_types_shown_as(metric_type) if metric_type else set()
+    return mr.ReportFilter(application=application, environment=environment, hostname=hostname,
+                           metric_type=metric_type, status=status, hours=hours or None,
+                           sort=sort, direction=direction, type_aliases=aliases)
+
+
+@router.get("/report")
+def get_monitor_report(
+    application: str = Query("", max_length=255),
+    environment: str = Query("", max_length=50),
+    hostname: str = Query("", max_length=255),
+    metric_type: str = Query("", max_length=50),
+    status: str = Query("", max_length=20),
+    hours: Optional[int] = Query(None, ge=0, le=24 * 400),
+    sort: str = "timestamp",
+    direction: str = "desc",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(100, ge=1, le=500),
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_user),
+):
+    """One page of the Monitor Report, filtered and sorted in the database (signed-in users).
+
+    hours empty or 0 means everything still kept. Returns total (all matching results),
+    page, page_size and items.
+    """
+    from axara.community.database.repositories import metric_report as mr
+    f = _report_filter(application, environment, hostname, metric_type, status, hours,
+                       sort, direction)
+    return mr.report_page(db, f, page=page, page_size=page_size)
+
+
+@router.get("/report.csv")
+def export_monitor_report(
+    request: Request,
+    application: str = Query("", max_length=255),
+    environment: str = Query("", max_length=50),
+    hostname: str = Query("", max_length=255),
+    metric_type: str = Query("", max_length=50),
+    status: str = Query("", max_length=20),
+    hours: Optional[int] = Query(None, ge=0, le=24 * 400),
+    sort: str = "timestamp",
+    direction: str = "desc",
+    db: Session = Depends(get_db),
+    user: User = Depends(require_user),
+):
+    """The whole filtered Monitor Report as CSV (signed-in users), at most 100,000 rows.
+
+    More matching rows → 400 asking to narrow the filters. Text cells that a spreadsheet would
+    run as a formula are prefixed with an apostrophe. Each export is audited.
+    """
+    import csv
+    import io
+    from fastapi.responses import StreamingResponse
+    from axara.community.common import audit
+    from axara.community.database import SessionLocal
+    from axara.community.database.repositories import metric_report as mr
+
+    f = _report_filter(application, environment, hostname, metric_type, status, hours,
+                       sort, direction)
+    total = mr.report_count(db, f)
+    filters = {k: v for k, v in {"application": application, "environment": environment,
+                                 "hostname": hostname, "metric_type": metric_type,
+                                 "status": status, "hours": hours}.items() if v}
+    if total > mr.CSV_MAX_ROWS:
+        raise HTTPException(status_code=400, detail=(
+            f"{total:,} results match; the export is limited to {mr.CSV_MAX_ROWS:,}. "
+            "Narrow the filters (time range, host or type) and try again."))
+    audit.record("metrics.report.export", actor=user.username, actor_id=user.id,
+                 resource_type="monitor_report", source_ip=audit.client_ip(request),
+                 user_agent=request.headers.get("user-agent"),
+                 details={"rows": total, "filters": filters})
+
+    def stream():
+        """CSV text in chunks; its own session, because the request's closes before streaming."""
+        out_db = SessionLocal()
+        try:
+            buf = io.StringIO()
+            w = csv.writer(buf)
+            w.writerow(mr.CSV_COLUMNS)
+            for i, row in enumerate(mr.report_rows(out_db, f), 1):
+                w.writerow(row)
+                if i % 1000 == 0:
+                    yield buf.getvalue()
+                    buf.seek(0)
+                    buf.truncate()
+            yield buf.getvalue()
+        finally:
+            out_db.close()
+
+    name = f"monitor-report-{datetime.utcnow():%Y%m%d-%H%M%S}.csv"
+    return StreamingResponse(stream(), media_type="text/csv; charset=utf-8",
+                             headers={"Content-Disposition": f'attachment; filename="{name}"',
+                                      "Cache-Control": "no-store"})
 
 
 @router.get("/recent/{server_id}")

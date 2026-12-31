@@ -784,6 +784,18 @@ class Registry:
         info = self._metric_info.get(metric_type)
         return (info or {}).get("stands_in_for") or metric_type
 
+    def metric_types_shown_as(self, base_type: str) -> set:
+        """Every metric type shown under a core type: the type itself and its stand-ins.
+
+        Args:
+            base_type: Core metric type, e.g. network.
+
+        Returns:
+            Set of metric types.
+        """
+        return {base_type} | {t for t, i in self._metric_info.items()
+                              if i.get("stands_in_for") == base_type}
+
     def health_summary_excluded_types(self) -> set:
         """Plugin metric types left out of the per-server health summary.
 

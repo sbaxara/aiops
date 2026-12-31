@@ -15,8 +15,16 @@ convenient.
 - **Offline installer** (`install.sh` / `install.bat`, `install_offline.py`): `verify`,
   `server` (install or upgrade, with the hardened compose overlay and a database backup before an
   upgrade) and `agent`. It shows the AGPL notice; there is no EULA and no licence file.
+- **Monitor Report: Export CSV** downloads every result matching the filters (up to 100,000
+  rows; narrow the filters past that). Text a spreadsheet would run as a formula is prefixed
+  with an apostrophe, and each export is recorded in the audit log.
 
 ### Changed
+- **Monitor Report** is filtered, sorted and paged by the server: it shows a true total
+  ("Rows 1–100 of 12,300") with previous/next. "All time" now covers every result still kept;
+  it used to stop at 10,000 rows per server (about 8 days of data) without saying so, and the
+  30- and 90-day ranges sent every row to the browser. New API: `GET /api/v1/metrics/report`
+  and `GET /api/v1/metrics/report.csv`.
 - **Settings** is split into tabs, **General** and **LLM / AI**, instead of one long form.
   `?tab=<id>` opens a tab directly; **Save Changes** still saves every tab.
 - The Community bundle is **not signed**. Every file is listed in `SHA256SUMS`, which the

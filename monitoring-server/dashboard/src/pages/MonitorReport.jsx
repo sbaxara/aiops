@@ -1,34 +1,49 @@
 // Copyright (c) 2026 Axara Pty Ltd.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { api } from '../services/api';
-import { BarChart2, RefreshCw } from 'lucide-react';
+import { BarChart2, RefreshCw, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { TYPE_LABELS, TypeBadge, StatusBadge } from '../constants';
 
 const TIME_RANGES = [
   { label: 'All time',  value: 0    },
-  { label: 'Last 1h',   value: 60   },
-  { label: 'Last 6h',   value: 360  },
-  { label: 'Last 1d',   value: 1440 },
-  { label: 'Last 2d',   value: 2880 },
-  { label: 'Last 3d',   value: 4320 },
-  { label: 'Last 7d',   value: 10080 },
-  { label: 'Last 30d',  value: 43200 },
-  { label: 'Last 90d',  value: 129600 },  
+  { label: 'Last 1h',   value: 1    },
+  { label: 'Last 6h',   value: 6    },
+  { label: 'Last 1d',   value: 24   },
+  { label: 'Last 2d',   value: 48   },
+  { label: 'Last 3d',   value: 72   },
+  { label: 'Last 7d',   value: 168  },
+  { label: 'Last 30d',  value: 720  },
+  { label: 'Last 90d',  value: 2160 },
 ];
 
-// Report of monitors filtered by application, environment and host.
+const PAGE_SIZE = 100;
+
+const COLUMNS = [
+  ['id', 'ID'], ['hostname', 'Host'], ['application', 'Application'],
+  ['environment', 'Environment'], ['type', 'Type'], ['monitor_name', 'Monitor Name'],
+  ['value', 'Value'], ['status', 'Status'], ['timestamp', 'Timestamp'],
+];
+
+const selectClass = `bg-gray-800 border border-gray-700 rounded-lg px-3 py-2
+                     text-sm text-gray-300 focus:outline-hidden focus:border-blue-500`;
+
+// Monitor results filtered by application, environment, host, type, status and time range.
+// The server filters, sorts and pages (the page shows a true total); Export CSV downloads
+// every matching result.
 export default function MonitorReport() {
   const [filterApp,       setFilterApp]       = useState('');
   const [filterEnv,       setFilterEnv]       = useState('');
   const [filterHostname,  setFilterHostname]  = useState('');
   const [filterType,      setFilterType]      = useState('');
   const [filterStatus,    setFilterStatus]    = useState('');
-  const [filterTimeRange, setFilterTimeRange] = useState(60);
+  const [filterHours,     setFilterHours]     = useState(1);
   const [sortField,       setSortField]       = useState('timestamp');
   const [sortDir,         setSortDir]         = useState('desc'); // most recent first
+  const [exporting,       setExporting]       = useState(false);
+  const [exportError,     setExportError]     = useState('');
 
   const toggleSort = (field) => {
     if (sortField === field) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
@@ -40,158 +55,136 @@ export default function MonitorReport() {
     return <span className="ml-1 text-blue-400">{sortDir === 'asc' ? '↑' : '↓'}</span>;
   };
 
-  // Servers
+  // Servers: only for the application / environment / host choices
   const {
     data: servers = [],
-    isLoading: serversLoading,
     refetch: refetchServers,
   } = useQuery({
     queryKey: ['report-servers'],
     queryFn:  () => api.get('/agents/').then(r => r.data),
   });
 
-  // Unique option lists derived from server list
-  const applications = useMemo(() => {
-    const seen = new Set();
-    return servers
-      .filter(s => s.application?.name && !seen.has(s.application.name) && seen.add(s.application.name))
-      .map(s => s.application.name);
-  }, [servers]);
+  const applications = useMemo(
+    () => [...new Set(servers.map(s => s.application?.name).filter(Boolean))], [servers]);
+  const environments = useMemo(
+    () => [...new Set(servers.map(s => s.application?.environment).filter(Boolean))], [servers]);
 
-  const environments = useMemo(() => {
-    const seen = new Set();
-    return servers
-      .filter(s => s.application?.environment && !seen.has(s.application.environment) && seen.add(s.application.environment))
-      .map(s => s.application.environment);
-  }, [servers]);
+  const params = useMemo(() => {
+    const p = { sort: sortField, direction: sortDir };
+    if (filterApp)      p.application = filterApp;
+    if (filterEnv)      p.environment = filterEnv;
+    if (filterHostname) p.hostname    = filterHostname;
+    if (filterType)     p.metric_type = filterType;
+    if (filterStatus)   p.status      = filterStatus;
+    if (filterHours)    p.hours       = filterHours;
+    return p;
+  }, [filterApp, filterEnv, filterHostname, filterType, filterStatus, filterHours, sortField, sortDir]);
 
-  // Servers that pass the server-level filters (app / env / hostname)
-  const targetServers = useMemo(() => servers.filter(s => {
-    if (filterApp      && s.application?.name        !== filterApp)      return false;
-    if (filterEnv      && s.application?.environment !== filterEnv)      return false;
-    if (filterHostname && s.hostname                 !== filterHostname) return false;
-    return true;
-  }), [servers, filterApp, filterEnv, filterHostname]);
+  // The page number belongs to one set of filters: any change of filter or sort shows page 1.
+  const paramsKey = JSON.stringify(params);
+  const [paging, setPaging] = useState({ key: paramsKey, page: 1 });
+  const page = paging.key === paramsKey ? paging.page : 1;
+  const setPage = (p) => setPaging({ key: paramsKey, page: p });
 
-  // Metrics (parallel fetch for all target servers)
   const {
-    data: allMetrics = [],
-    isLoading: metricsLoading,
-    refetch: refetchMetrics,
-    dataUpdatedAt: metricsFetchedAt,
+    data,
+    isLoading,
+    isFetching,
+    isError,
+    refetch: refetchReport,
   } = useQuery({
-    queryKey: ['report-metrics', targetServers.map(s => s.id), filterTimeRange],
-    queryFn: async () => {
-      if (targetServers.length === 0) return [];
-      const params = filterTimeRange > 0
-        ? { hours: filterTimeRange / 60 }   // convert minutes → hours
-        : { limit: 10000 };
-
-      const results = await Promise.all(
-        targetServers.map(s =>
-          api.get(`/metrics/recent/${s.id}`, { params })
-            .then(r => (r.data.metrics ?? []).map(m => ({
-              ...m,
-              hostname:    s.hostname,
-              application: s.application?.name        ?? '—',
-              environment: s.application?.environment ?? '—',
-            })))
-            .catch(() => [])
-        )
-      );
-      return results.flat();
-    },
-    enabled: targetServers.length > 0,
+    queryKey: ['monitor-report', params, page],
+    queryFn:  () => api.get('/metrics/report', { params: { ...params, page, page_size: PAGE_SIZE } })
+                       .then(r => r.data),
+    placeholderData: keepPreviousData,
   });
 
-  const isLoading = serversLoading || metricsLoading;
+  const rows  = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const first = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const last  = Math.min(page * PAGE_SIZE, total);
 
-  const refetch = () => { refetchServers(); refetchMetrics(); };
+  const refetch = () => { refetchServers(); refetchReport(); };
 
-  // Client-side filters (type / status / time range) + sort
-  const filtered = useMemo(() => {
-    // Measured from when the metrics were fetched (keeps this calculation pure).
-    const cutoff = filterTimeRange > 0
-      ? new Date(metricsFetchedAt - filterTimeRange * 60 * 1000)
-      : null;
-
-    const rows = allMetrics.filter(m => {
-      if (filterType   && m.type   !== filterType)   return false;
-      if (filterStatus && m.status !== filterStatus) return false;
-      if (cutoff && new Date(m.timestamp) < cutoff)  return false;
-      return true;
-    });
-
-    return [...rows].sort((a, b) => {
-      const av = a[sortField] ?? '';
-      const bv = b[sortField] ?? '';
-      // Numeric sort for value column; lexicographic (with date-aware) for rest
-      const cmp = sortField === 'value'
-        ? (Number(av) - Number(bv))
-        : String(av).localeCompare(String(bv), undefined, { numeric: true });
-      return sortDir === 'asc' ? cmp : -cmp;
-    });
-  }, [allMetrics, metricsFetchedAt, filterType, filterStatus, filterTimeRange, sortField, sortDir]);
+  const exportCsv = async () => {
+    setExporting(true); setExportError('');
+    try {
+      const res = await api.get('/metrics/report.csv', { params, responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `monitor-report-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      // The error body is a Blob because of responseType: read its detail if it has one.
+      let detail = 'Export failed';
+      try { detail = JSON.parse(await e.response.data.text()).detail || detail; } catch { /* keep default */ }
+      setExportError(detail);
+    } finally { setExporting(false); }
+  };
 
   // Render
   return (
     <div className="space-y-6">
 
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-3xl font-bold text-white">Monitor Report</h1>
           <p className="text-gray-400 mt-1">
-            {filtered.length} result{filtered.length !== 1 ? 's' : ''}
-            {allMetrics.length !== filtered.length &&
-              ` (filtered from ${allMetrics.length})`}
+            {total.toLocaleString()} result{total !== 1 ? 's' : ''}
           </p>
         </div>
-        <button onClick={refetch}
-          className="flex items-center gap-2 px-3 py-2 bg-gray-700 hover:bg-gray-600
-                     text-gray-300 rounded-lg text-sm transition-colors">
-          <RefreshCw size={14} /> Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={exportCsv} disabled={exporting || total === 0}
+            className="flex items-center gap-2 px-3 py-2 bg-gray-700 hover:bg-gray-600
+                       text-gray-300 rounded-lg text-sm transition-colors disabled:opacity-40">
+            <Download size={14} /> {exporting ? 'Exporting…' : 'Export CSV'}
+          </button>
+          <button onClick={refetch}
+            className="flex items-center gap-2 px-3 py-2 bg-gray-700 hover:bg-gray-600
+                       text-gray-300 rounded-lg text-sm transition-colors">
+            <RefreshCw size={14} className={isFetching ? 'animate-spin' : ''} /> Refresh
+          </button>
+        </div>
       </div>
+
+      {exportError && (
+        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-red-300">
+          {exportError}
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3">
 
-        <select value={filterApp} onChange={e => setFilterApp(e.target.value)}
-          className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2
-                     text-sm text-gray-300 focus:outline-hidden focus:border-blue-500">
+        <select value={filterApp} onChange={e => setFilterApp(e.target.value)} className={selectClass}>
           <option value="">All Applications</option>
           {applications.map(a => <option key={a} value={a}>{a}</option>)}
         </select>
 
-        <select value={filterEnv} onChange={e => setFilterEnv(e.target.value)}
-          className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2
-                     text-sm text-gray-300 focus:outline-hidden focus:border-blue-500">
+        <select value={filterEnv} onChange={e => setFilterEnv(e.target.value)} className={selectClass}>
           <option value="">All Environments</option>
           {environments.map(e => <option key={e} value={e}>{e}</option>)}
         </select>
 
-        <select value={filterHostname} onChange={e => setFilterHostname(e.target.value)}
-          className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2
-                     text-sm text-gray-300 focus:outline-hidden focus:border-blue-500">
+        <select value={filterHostname} onChange={e => setFilterHostname(e.target.value)} className={selectClass}>
           <option value="">All Hosts</option>
           {servers.map(s => (
             <option key={s.id} value={s.hostname}>{s.hostname}</option>
           ))}
         </select>
 
-        <select value={filterType} onChange={e => setFilterType(e.target.value)}
-          className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2
-                     text-sm text-gray-300 focus:outline-hidden focus:border-blue-500">
+        <select value={filterType} onChange={e => setFilterType(e.target.value)} className={selectClass}>
           <option value="">All Types</option>
           {Object.entries(TYPE_LABELS).map(([v, l]) => (
             <option key={v} value={v}>{l}</option>
           ))}
         </select>
 
-        <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
-          className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2
-                     text-sm text-gray-300 focus:outline-hidden focus:border-blue-500">
+        <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className={selectClass}>
           <option value="">All Statuses</option>
           <option value="pass">Pass</option>
           <option value="warning">Warning</option>
@@ -199,10 +192,7 @@ export default function MonitorReport() {
           <option value="error">Error</option>
         </select>
 
-        <select value={filterTimeRange}
-          onChange={e => setFilterTimeRange(Number(e.target.value))}
-          className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2
-                     text-sm text-gray-300 focus:outline-hidden focus:border-blue-500">
+        <select value={filterHours} onChange={e => setFilterHours(Number(e.target.value))} className={selectClass}>
           {TIME_RANGES.map(t => (
             <option key={t.value} value={t.value}>{t.label}</option>
           ))}
@@ -215,7 +205,11 @@ export default function MonitorReport() {
           <div className="flex items-center justify-center h-48">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
           </div>
-        ) : filtered.length === 0 ? (
+        ) : isError ? (
+          <div className="flex items-center justify-center h-48 text-sm text-red-300">
+            The report could not be loaded. Try Refresh.
+          </div>
+        ) : rows.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-48 text-gray-400">
             <BarChart2 size={32} className="mb-2 opacity-40" />
             <p className="text-sm">No results found</p>
@@ -225,10 +219,7 @@ export default function MonitorReport() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-gray-700 text-left">
-                  {[['id','ID'],['hostname','Host'],['application','Application'],
-                    ['environment','Environment'],['type','Type'],['monitor_name','Monitor Name'],
-                    ['value','Value'],['status','Status'],['timestamp','Timestamp']
-                  ].map(([field, label]) => (
+                  {COLUMNS.map(([field, label]) => (
                     <th key={field}
                       onClick={() => toggleSort(field)}
                       className="px-4 py-3 text-xs font-medium text-gray-400 uppercase
@@ -240,8 +231,8 @@ export default function MonitorReport() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(m => (
-                  <tr key={`${m.id}-${m.hostname}`}
+                {rows.map(m => (
+                  <tr key={m.id}
                     className="border-b border-gray-700/50 hover:bg-gray-700/30
                                transition-colors last:border-0">
                     <td className="px-4 py-3 text-xs text-gray-500 font-mono">
@@ -278,6 +269,20 @@ export default function MonitorReport() {
           </div>
         )}
       </div>
+
+      {/* Pager */}
+      {total > 0 && (
+        <div className="flex items-center justify-between text-sm text-gray-400">
+          <span>Rows {first.toLocaleString()}–{last.toLocaleString()} of {total.toLocaleString()}</span>
+          <div className="flex items-center gap-2">
+            <button disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page"
+              className="p-1.5 rounded-sm bg-gray-700 disabled:opacity-40"><ChevronLeft size={15} /></button>
+            <span>Page {page} / {pages}</span>
+            <button disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label="Next page"
+              className="p-1.5 rounded-sm bg-gray-700 disabled:opacity-40"><ChevronRight size={15} /></button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
