@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.1.0 (31 Dec 2026)
+
+Upgrade from 2.0.x by installing over it with the same `--target`: no database migration. The
+installer backs up the database first. Agents from 2.0.x keep working; update them when
+convenient.
+
+### Added
+- **Offline install bundle for the Community edition** (`release/community/`). It builds
+  `axara-aiops-community-<version>` from this repository alone: the server and dashboard images,
+  the Ollama model, the compiled Windows and Linux agents, the installer, `LICENSE`,
+  `THIRD_PARTY_NOTICES.md` and `README.md`. `build_package.sh` / `build_package.bat`;
+  see `release/community/BUILDING.md`. The build refuses a tree that contains Enterprise code.
+- **Offline installer** (`install.sh` / `install.bat`, `install_offline.py`): `verify`,
+  `server` (install or upgrade, with the hardened compose overlay and a database backup before an
+  upgrade) and `agent`. It shows the AGPL notice; there is no EULA and no licence file.
+
+### Changed
+- **Settings** is split into tabs, **General** and **LLM / AI**, instead of one long form.
+  `?tab=<id>` opens a tab directly; **Save Changes** still saves every tab.
+- The Community bundle is **not signed**. Every file is listed in `SHA256SUMS`, which the
+  installer checks before installing anything, and `--archive` writes
+  `axara-aiops-community-<version>.tar.sha256` to publish next to the download. Compare the
+  archive's SHA-256 with the one on the release page.
+
+### Fixed
+- On a fresh database every server worker wrote the default settings over the others and each
+  logged "platform_config row not found — defaults written to DB". Now exactly one writes them
+  and the others load that row; defaults never overwrite saved settings.
+
 ## 2.0.1 (28 Dec 2026)
 
 Upgrade from 2.0.0 by installing over it: the server applies one small data migration at
