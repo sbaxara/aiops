@@ -33,6 +33,11 @@ convenient.
   archive's SHA-256 with the one on the release page.
 
 ### Fixed
+- After an upgrade a browser could keep showing the previous dashboard: nginx sent `index.html`
+  without a `Cache-Control` header, so browsers could reuse a cached copy. It is now sent with
+  `Cache-Control: no-cache` (checked on every visit; unchanged pages are a quick 304). The
+  hashed `/assets/` files keep their long cache. A tab that was already open still needs one
+  reload after an upgrade.
 - On a fresh database every server worker wrote the default settings over the others and each
   logged "platform_config row not found — defaults written to DB". Now exactly one writes them
   and the others load that row; defaults never overwrite saved settings.
