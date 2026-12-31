@@ -332,43 +332,97 @@ def _persist_config_to_db(db: Session, cfg: dict) -> None:
         logger.error(f'Failed to persist server_config to DB: {e}', exc_info=True)
         db.rollback()
 
+def _insert_default_config(db: Session, cfg: dict) -> bool:
+    """
+    First-run insert of the built-in defaults. Returns True only for the one
+    caller whose INSERT created the row.
+
+    All uvicorn workers start at the same moment, so on a fresh database every
+    worker finds no row. ``ON CONFLICT (key) DO NOTHING RETURNING id`` lets
+    exactly one INSERT win; the others get no row back and must load the
+    winner's row instead. Unlike _persist_config_to_db (used when an admin
+    saves settings) this never overwrites a row that already exists.
+    """
+    import copy
+    import json
+    import uuid as _uuid
+    from sqlalchemy import text
+
+    created = db.execute(
+        text("""
+            INSERT INTO platform_config (id, key, value, updated_at)
+            VALUES (:id, :key, CAST(:value AS jsonb), :updated_at)
+            ON CONFLICT (key) DO NOTHING
+            RETURNING id
+        """),
+        {
+            'id':         str(_uuid.uuid4()),
+            'key':        _CONFIG_KEY,
+            'value':      json.dumps(copy.deepcopy(cfg)),
+            'updated_at': datetime.now(timezone.utc),
+        },
+    ).first()
+    db.commit()
+    return created is not None
+
+
+def _merge_saved_config(saved: dict) -> dict:
+    """Deep-merge saved values over the defaults so keys added by a later release survive."""
+    merged = _default_server_config()
+    for section, values in saved.items():
+        if section in merged and isinstance(values, dict):
+            merged[section].update(values)
+        else:
+            merged[section] = values
+    return _apply_env_overrides(merged)
+
+
+def _read_saved_config(db: Session):
+    """The saved server_config value, or None when there is no row yet."""
+    row = db.query(PlatformConfig).filter(
+        PlatformConfig.key == _CONFIG_KEY
+    ).first()
+    return row.value if row and row.value else None
+
+
 def load_server_config_from_db(db: Session, quiet: bool = False) -> None:
     """
-    Called once at application startup (from main.py) to populate the
-    in-memory _server_config from the platform_config DB table.
+    Called at application startup (from main.py) and before each settings read
+    to populate the in-memory _server_config from the platform_config DB table.
 
     Behaviour:
       • Row exists  → deep-merge DB values into _server_config so any keys
                        added by a future release are still present.
-      • No row yet  → write the built-in defaults to the DB so the next
-                       restart finds them.
+      • No row yet  → insert the built-in defaults, never overwriting a row.
+                       When several workers race on a fresh database exactly
+                       one insert wins (and logs it); the rest load its row.
     """
     global _server_config
     try:
-        row = db.query(PlatformConfig).filter(
-            PlatformConfig.key == _CONFIG_KEY
-        ).first()
-
-        if row and row.value:
-            # Deep-merge: DB values override defaults; new default keys survive
-            merged = _default_server_config()
-            for section, values in row.value.items():
-                if section in merged and isinstance(values, dict):
-                    merged[section].update(values)
-                else:
-                    merged[section] = values
-            _server_config = _apply_env_overrides(merged)
+        saved = _read_saved_config(db)
+        if saved:
+            _server_config = _merge_saved_config(saved)
             if not quiet:
                 logger.info('server_config loaded from platform_config DB table')
-        else:
-            # First run — persist built-in defaults so future restarts reload them
-            _server_config = _default_server_config()
-            _apply_env_overrides(_server_config)
-            _persist_config_to_db(db, _server_config)
-            logger.info(
-                'platform_config row not found — defaults written to DB'
-            )
+            return
+
+        # First run — persist built-in defaults so future restarts reload them
+        defaults = _default_server_config()
+        _apply_env_overrides(defaults)
+        if _insert_default_config(db, defaults):
+            _server_config = defaults
+            logger.info('platform_config row not found — defaults written to DB')
+            return
+
+        # Another worker created the row between our read and our insert.
+        saved = _read_saved_config(db)
+        _server_config = _merge_saved_config(saved) if saved else defaults
+        logger.debug('platform_config created by another worker — loaded it')
     except Exception as e:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         logger.error(
             f'Could not load server_config from DB: {e} — using in-memory defaults',
             exc_info=True,
