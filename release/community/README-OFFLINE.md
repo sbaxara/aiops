@@ -102,7 +102,7 @@ or root (Linux):
 `install` writes the settings to
 `config/`, registers the agent with the server (it prints the new server id), and registers a service
 that starts at boot (Windows service `AxaraAgent`, systemd unit `axara-agent`). For browser monitors, also extract `chromium-<os>-x64.*` next to the `axara-agent` folder
-and add `--with-browser`. Other options: `--app-name`, `--environment`, `--no-service`.
+and add `--with-browser` (see "Browser monitors on the agent host" below). Other options: `--app-name`, `--environment`, `--no-service`.
 `axara-agent status`, `selftest` and `version` are also available; see section 5a to uninstall.
 
 **On a host that has Python 3.9+**, the bundle installer does the same in one step:
@@ -117,7 +117,70 @@ package over the existing folder, and start it again. Your settings in `config/`
 contain only example config files. The bundle installer does this automatically.
 
 Browser monitor scripts read URLs and credentials from environment variables set on the agent host,
-never from the script itself; see `scripts/browser/example_journey.py` in the agent folder.
+never from the script itself; see `scripts/browser/example_journey.py` in the agent folder, and
+"Browser monitors on the agent host" below.
+
+### Browser monitors on the agent host
+
+A browser monitor runs a Playwright journey script on the agent host. It needs Chromium in the
+agent folder, and the script's settings (URLs, expected text, credentials) in the **agent
+service's** environment. The script runs as a child of the service, so variables exported in a
+shell do not reach it.
+
+**1. Chromium.** Extract `chromium-<os>-x64.*` next to the `axara-agent` folder and add
+`--with-browser` to `install`. For an agent that is already installed, copy it in by hand:
+```
+sudo systemctl stop axara-agent
+sudo cp -a ../chromium-linux-x64 ms-playwright     # in the agent folder
+./axara-agent selftest
+```
+On Windows: `sc stop AxaraAgent`, then `robocopy ..\chromium-windows-x64 ms-playwright /E` in the
+agent folder, and `axara-agent.exe selftest`. Start the service again afterwards.
+
+The agent uses only `<agent folder>/ms-playwright`, and the `chromium_headless_shell-<n>` folder
+must sit directly inside it (not in an extra `chromium-linux-x64` level). `selftest` reports
+`Chromium installed (<folder>, chromium_headless_shell-<n>)`, or says where it looked and what to move.
+
+**2. Journey settings (Linux).** Put the variables in a root-only file and point the service at it
+with a drop-in:
+```
+sudo mkdir -p /etc/axara-agent /etc/systemd/system/axara-agent.service.d
+sudo tee /etc/axara-agent/journeys.env >/dev/null <<'END'
+JOURNEY_URL=https://app.example.com/
+JOURNEY_EXPECT_TEXT=Welcome
+END
+sudo chmod 600 /etc/axara-agent/journeys.env
+sudo tee /etc/systemd/system/axara-agent.service.d/override.conf >/dev/null <<'END'
+[Service]
+EnvironmentFile=/etc/axara-agent/journeys.env
+END
+sudo systemctl daemon-reload && sudo systemctl restart axara-agent
+sudo systemctl show axara-agent -p EnvironmentFiles     # shows the file
+```
+If you use `systemctl edit axara-agent` instead, type the lines between the two `###` comments at
+the top: anything below them is discarded.
+
+**2. Journey settings (Windows).** Set them on the service (as Administrator), then restart it:
+```
+reg add HKLM\SYSTEM\CurrentControlSet\Services\AxaraAgent /v Environment /t REG_MULTI_SZ /d "JOURNEY_URL=https://app.example.com/\0JOURNEY_EXPECT_TEXT=Welcome" /f
+sc stop AxaraAgent && sc start AxaraAgent
+```
+Local users can read service settings in the registry, so keep secrets for Windows journeys out of
+this value (for example, read them from a file only administrators can open).
+
+**3. Test the journey by hand** with the same settings (Linux):
+```
+sudo bash -c 'set -a; . /etc/axara-agent/journeys.env; ./axara-agent --run-script scripts/browser/<journey>.py; echo "exit $?"'
+```
+It prints a JSON line: `"status": "pass"` and exit code 0 mean the monitor will pass. Otherwise
+`step` says where it stopped: `config` (a variable is missing), `open` (the page could not be
+reached) or `check` (the expected text did not appear).
+
+**4. Several journeys.** Every script the agent runs sees the same variables, so give each journey
+its own names: copy `example_journey.py` per journey, change the names it reads (for example
+`EMPLOYEE_APP_URL`, `EMPLOYEE_APP_EXPECT_TEXT`; `PAYROLL_URL`, `PAYROLL_EXPECT_TEXT`), put them all in
+the same settings file, and add one Browser monitor per script. Restart the agent after changing
+the file.
 
 ## 5a. Uninstall
 

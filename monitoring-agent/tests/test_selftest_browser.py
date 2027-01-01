@@ -58,3 +58,41 @@ def test_old_glibc(monkeypatch):
 def test_real_driver_starts():
     """On this host the installed Playwright's Node.js really starts."""
     assert aa.browser_driver_problem() is None
+
+
+# ------------------------------------------------------------------ Chromium location
+
+def _layout(tmp_path, monkeypatch):
+    """An agent folder inside tmp_path; BASE points at it. Returns (agent, parent)."""
+    agent = tmp_path / "axara-agent"
+    agent.mkdir()
+    monkeypatch.setattr(aa, "BASE", agent)
+    return agent, tmp_path
+
+
+def test_chromium_installed_names_folder_and_build(tmp_path, monkeypatch):
+    """Installed: the status names the folder and the headless shell build."""
+    agent, _ = _layout(tmp_path, monkeypatch)
+    (agent / "ms-playwright" / "chromium_headless_shell-1194").mkdir(parents=True)
+    msg = aa._chromium_status()
+    assert msg.startswith("Chromium installed") and "chromium_headless_shell-1194" in msg
+    assert str(agent / "ms-playwright") in msg
+
+
+def test_chromium_one_level_up_is_pointed_out(tmp_path, monkeypatch):
+    """ms-playwright or chromium-<os> next to the agent folder: say where it is and where it goes."""
+    agent, parent = _layout(tmp_path, monkeypatch)
+    for name in ("ms-playwright", f"chromium-{aa.OS_TAG}"):
+        (parent / name).mkdir()
+        msg = aa._chromium_status()
+        assert "not installed" in msg and str(parent / name) in msg
+        assert f"move or copy it to {agent / 'ms-playwright'}" in msg
+        (parent / name).rmdir()
+
+
+def test_chromium_folder_without_browser_or_missing(tmp_path, monkeypatch):
+    """An ms-playwright with an extra level, or none at all, says what to do."""
+    agent, _ = _layout(tmp_path, monkeypatch)
+    assert "expected in" in aa._chromium_status() and "--with-browser" in aa._chromium_status()
+    (agent / "ms-playwright" / f"chromium-{aa.OS_TAG}" / "chromium_headless_shell-1194").mkdir(parents=True)
+    assert "has no chromium_headless_shell-* folder" in aa._chromium_status()

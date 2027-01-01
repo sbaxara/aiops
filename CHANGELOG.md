@@ -32,6 +32,12 @@ convenient.
   `axara-aiops-community-<version>.tar.sha256` to publish next to the download. Compare the
   archive's SHA-256 with the one on the release page.
 
+- **Browser monitors on the agent host** (new section in `README-OFFLINE.md`, pointed to from the
+  agent README): putting Chromium in `<agent folder>/ms-playwright`, giving the agent *service* the
+  journey variables (systemd `EnvironmentFile` drop-in; Windows service `Environment` value),
+  testing a journey by hand, and running several journeys. `selftest` now names the folder it
+  checked and the Chromium build it found, and points out a copy left next to the agent folder.
+
 ### Fixed
 - **Server health icons.** The Servers list and the Dashboard's health matrix showed a yellow
   warning for every working server: both read the agent's lifecycle status (`active`) instead

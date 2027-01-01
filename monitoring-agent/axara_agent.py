@@ -126,6 +126,30 @@ def cmd_run_script(argv):
     runpy.run_path(script, run_name="__main__")
 
 
+def _chromium_status() -> str:
+    """Where Chromium for browser monitors is, or what to do: for selftest.
+
+    The agent uses only <agent folder>/ms-playwright (PLAYWRIGHT_BROWSERS_PATH is set to it).
+    A copy found one level up, a common mistake when extracting by hand, is pointed out.
+
+    Returns:
+        A short status line.
+    """
+    dest = BASE / "ms-playwright"
+    if dest.is_dir():
+        shells = sorted(p.name for p in dest.iterdir()
+                        if p.is_dir() and re.fullmatch(r"chromium(_headless_shell)?-\d+", p.name))
+        if shells:
+            return f"Chromium installed ({dest}, {shells[-1]})"
+        return (f"Chromium folder {dest} has no chromium_headless_shell-* folder: "
+                "copy the contents of the extracted chromium-" + OS_TAG + " folder into it")
+    stray = [p for p in (BASE.parent / "ms-playwright", BASE.parent / f"chromium-{OS_TAG}") if p.is_dir()]
+    if stray:
+        return (f"Chromium not installed: found {stray[0]} next to the agent folder; "
+                f"move or copy it to {dest}")
+    return f"Chromium not installed (expected in {dest}; install --with-browser)"
+
+
 def browser_driver_problem():
     """Check that Playwright's bundled Node.js starts on this host.
 
@@ -179,8 +203,7 @@ def cmd_selftest(_a=None):
             ok = False
             say(f"browser monitors: FAILED ({problem})")
         else:
-            has_browser = (BASE / "ms-playwright").is_dir()
-            say(f"browser monitors: runtime OK, Chromium {'installed' if has_browser else 'not installed (install --with-browser)'}")
+            say("browser monitors: runtime OK, " + _chromium_status())
     except Exception as e:
         ok = False
         say(f"browser monitors: FAILED ({e})")

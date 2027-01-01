@@ -186,11 +186,18 @@ and should only be used for a first test. The agent always uses its own CA setti
 
 A browser monitor runs a Playwright script you write (see `release/agent_build/example_journey.py`).
 Put scripts in `scripts/browser/` and set the monitor's script path in the dashboard. Scripts read
-URLs and credentials from environment variables on the host, never from the script.
+URLs and credentials from environment variables, never from the script. The script runs as a
+child of the agent, so the variables must be in the **agent service's** environment (a systemd
+`EnvironmentFile` drop-in on Linux, the service's `Environment` registry value on Windows);
+variables exported in a shell do not reach it. Step-by-step instructions, including Chromium,
+testing a journey by hand and running several journeys: "Browser monitors on the agent host"
+in `README-OFFLINE.md` of the install bundle.
 
 - Python mode: `pip install -r requirements.txt` includes Playwright; install the browser once with
   `python -m playwright install chromium` (needs internet), or point `PLAYWRIGHT_BROWSERS_PATH` at a copy.
-- Compiled mode: `install --with-browser` installs the Chromium package built with the agent.
+- Compiled mode: `install --with-browser` installs the Chromium package built with the agent into
+  `<agent folder>/ms-playwright` (the only place the agent looks). For an installed agent, copy the
+  extracted `chromium-<os>-x64` folder there as `ms-playwright`; `selftest` shows what it found.
 - Linux hosts: browser monitors need glibc 2.28 or later (RHEL 8+, Ubuntu 20.04+, Debian 10+) and
   the `libatomic` library, which minimal installs often lack (Debian/Ubuntu: `apt install libatomic1`;
   RHEL: `dnf install libatomic`). `axara-agent selftest` reports it when either is missing.
