@@ -14,7 +14,8 @@ modern container. Docker is used only here, at build time.
 
 Outputs in DIR:
   axara-agent-<version>-<os>-x64.zip|.tar.gz    the agent folder (executable, monitors, config templates)
-  chromium-<os>-x64.zip|.tar.gz                 Chromium headless shell for browser monitors (optional)
+  chromium-<os>-x64.zip|.tar.gz                 Chromium headless shell for browser monitors (optional);
+                                                its files are under ms-playwright/
 
 Optional additions (for builds that add extensions):
   --extension DIR        an agent extension package (folder named agent_<name>, see
@@ -257,11 +258,15 @@ def build_native(target_os: str, version: str, out: Path, browser: bool, extensi
 
 
 def fetch_chromium(target_os: str, out: Path, vpy=None, env=None):
-    """Download Playwright's Chromium headless shell and archive it as chromium-<os>-x64."""
+    """Download Playwright's Chromium headless shell and archive it as chromium-<os>-x64.
+
+    Every file in the archive is under a top-level ms-playwright folder, the folder the agent
+    points PLAYWRIGHT_BROWSERS_PATH at: extracting the archive inside the agent folder installs it.
+    """
     tag = os_tag(target_os)
     work = Path(tempfile.mkdtemp(prefix="axara-chromium-"))
     try:
-        browsers = work / f"chromium-{tag}"
+        browsers = work / "ms-playwright"
         benv = dict(env or os.environ, PLAYWRIGHT_BROWSERS_PATH=str(browsers))
         run([vpy or sys.executable, "-m", "playwright", "install", "--only-shell", "chromium"], env=benv)
         arc = _archive(browsers, out / f"chromium-{tag}", target_os,

@@ -144,7 +144,8 @@ Add `--no-browser` to skip the Chromium package.
 
 The output in `dist/` is:
 - `axara-agent-<version>-<os>-x64.zip` (Windows) or `.tar.gz` (Linux): the agent folder;
-- `chromium-<os>-x64.zip|.tar.gz`: Chromium for browser monitors (optional).
+- `chromium-<os>-x64.zip|.tar.gz`: Chromium for browser monitors (optional). Its files are under
+  `ms-playwright/`: extract it inside the agent folder.
 
 ### Install on a host
 
@@ -167,7 +168,8 @@ axara-agent.exe status
 
 This registers the agent and adds a service that starts at boot (Windows service `AxaraAgent`,
 restarted on failure; systemd unit `axara-agent`). Other options: `--with-browser [DIR]` installs
-Chromium from the extracted `chromium-<os>-x64` folder; `--no-service` configures only.
+Chromium (extract `chromium-<os>-x64` inside the agent folder first, or pass the folder that holds
+`ms-playwright`); `--no-service` configures only.
 
 ## Configuration files
 
@@ -195,9 +197,9 @@ in `README-OFFLINE.md` of the install bundle.
 
 - Python mode: `pip install -r requirements.txt` includes Playwright; install the browser once with
   `python -m playwright install chromium` (needs internet), or point `PLAYWRIGHT_BROWSERS_PATH` at a copy.
-- Compiled mode: `install --with-browser` installs the Chromium package built with the agent into
-  `<agent folder>/ms-playwright` (the only place the agent looks). For an installed agent, copy the
-  extracted `chromium-<os>-x64` folder there as `ms-playwright`; `selftest` shows what it found.
+- Compiled mode: extract the Chromium package built with the agent inside the agent folder. It
+  creates `<agent folder>/ms-playwright`, the only place the agent looks; `selftest` shows what it
+  found. This works for an installed agent too (restart its service afterwards).
 - Linux hosts: browser monitors need glibc 2.28 or later (RHEL 8+, Ubuntu 20.04+, Debian 10+) and
   the `libatomic` library, which minimal installs often lack (Debian/Ubuntu: `apt install libatomic1`;
   RHEL: `dnf install libatomic`). `axara-agent selftest` reports it when either is missing.

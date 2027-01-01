@@ -101,7 +101,7 @@ or root (Linux):
 
 `install` writes the settings to
 `config/`, registers the agent with the server (it prints the new server id), and registers a service
-that starts at boot (Windows service `AxaraAgent`, systemd unit `axara-agent`). For browser monitors, also extract `chromium-<os>-x64.*` next to the `axara-agent` folder
+that starts at boot (Windows service `AxaraAgent`, systemd unit `axara-agent`). For browser monitors, also extract `chromium-<os>-x64.*` inside the `axara-agent` folder
 and add `--with-browser` (see "Browser monitors on the agent host" below). Other options: `--app-name`, `--environment`, `--no-service`.
 `axara-agent status`, `selftest` and `version` are also available; see section 5a to uninstall.
 
@@ -127,19 +127,17 @@ agent folder, and the script's settings (URLs, expected text, credentials) in th
 service's** environment. The script runs as a child of the service, so variables exported in a
 shell do not reach it.
 
-**1. Chromium.** Extract `chromium-<os>-x64.*` next to the `axara-agent` folder and add
-`--with-browser` to `install`. For an agent that is already installed, copy it in by hand:
+**1. Chromium.** Every file in `chromium-<os>-x64.*` is under an `ms-playwright` folder, the only
+place the agent looks for Chromium. Extract it **inside the agent folder**:
 ```
-sudo systemctl stop axara-agent
-sudo cp -a ../chromium-linux-x64 ms-playwright     # in the agent folder
-./axara-agent selftest
+sudo tar -xzf chromium-linux-x64.tar.gz -C /opt/axara/axara-agent      # Linux
+tar -xf chromium-windows-x64.zip -C C:\Axara\axara-agent                # Windows (as Administrator)
 ```
-On Windows: `sc stop AxaraAgent`, then `robocopy ..\chromium-windows-x64 ms-playwright /E` in the
-agent folder, and `axara-agent.exe selftest`. Start the service again afterwards.
-
-The agent uses only `<agent folder>/ms-playwright`, and the `chromium_headless_shell-<n>` folder
-must sit directly inside it (not in an extra `chromium-linux-x64` level). `selftest` reports
-`Chromium installed (<folder>, chromium_headless_shell-<n>)`, or says where it looked and what to move.
+Then check it with `axara-agent selftest`, which should report
+`Chromium installed (<agent folder>/ms-playwright, chromium_headless_shell-<n>)`, and restart the
+agent service. At install time you can instead extract it the same way first and add `--with-browser`
+to `install`; the bundle installer's `--with-browser` does all of this for you. If `selftest` finds
+`ms-playwright` next to the agent folder rather than in it, it says so: move it into the agent folder.
 
 **2. Journey settings (Linux).** Put the variables in a root-only file and point the service at it
 with a drop-in:

@@ -37,6 +37,10 @@ convenient.
   journey variables (systemd `EnvironmentFile` drop-in; Windows service `Environment` value),
   testing a journey by hand, and running several journeys. `selftest` now names the folder it
   checked and the Chromium build it found, and points out a copy left next to the agent folder.
+- **Chromium package layout.** Every file in `chromium-<os>-x64.tar.gz` / `.zip` is now under an
+  `ms-playwright` folder (it was `chromium-<os>-x64`), so extracting the package inside the agent
+  folder installs Chromium; no renaming or copying. The bundle installer extracts it there directly.
+  `install --with-browser` finds it in place and still accepts the old layout.
 
 ### Fixed
 - **Server health icons.** The Servers list and the Dashboard's health matrix showed a yellow

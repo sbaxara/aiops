@@ -585,10 +585,15 @@ def install_agent(a):
     if a.with_browser:
         if not browser_pkg:
             die("This bundle has no Chromium package for browser monitors.")
-        bdir = target / f"chromium-{os_name}-x64"
+        # The package's files are under ms-playwright/: extracting it in the agent folder puts
+        # Chromium where the agent looks; --with-browser then only checks it and sets modes.
+        bdir = agent_dir / "ms-playwright"
         if bdir.exists():
             shutil.rmtree(bdir)
-        _extract_any(BUNDLE / browser_pkg["file"], target)
+        say(f"Extracting {browser_pkg['file']} into {agent_dir}")
+        _extract_any(BUNDLE / browser_pkg["file"], agent_dir)
+        if not bdir.is_dir():
+            die(f"{browser_pkg['file']} did not contain an ms-playwright folder.")
         cmd += ["--with-browser", str(bdir)]
     if a.app_name:
         cmd += ["--app-name", a.app_name]
@@ -606,8 +611,6 @@ def install_agent(a):
         else:
             env["AXARA_ENROL_TOKEN"] = a.enrol_token.strip()
     run(cmd, env=env)
-    if a.with_browser:
-        shutil.rmtree(target / f"chromium-{os_name}-x64", ignore_errors=True)
     say(f"Agent installed in {agent_dir}. Check it with: {exe} status")
 
 

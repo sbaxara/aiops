@@ -141,13 +141,14 @@ def _chromium_status() -> str:
                         if p.is_dir() and re.fullmatch(r"chromium(_headless_shell)?-\d+", p.name))
         if shells:
             return f"Chromium installed ({dest}, {shells[-1]})"
-        return (f"Chromium folder {dest} has no chromium_headless_shell-* folder: "
-                "copy the contents of the extracted chromium-" + OS_TAG + " folder into it")
+        return (f"Chromium folder {dest} has no chromium_headless_shell-* folder inside it: "
+                "extract chromium-" + OS_TAG + " in the agent folder again (it creates ms-playwright)")
     stray = [p for p in (BASE.parent / "ms-playwright", BASE.parent / f"chromium-{OS_TAG}") if p.is_dir()]
     if stray:
         return (f"Chromium not installed: found {stray[0]} next to the agent folder; "
-                f"move or copy it to {dest}")
-    return f"Chromium not installed (expected in {dest}; install --with-browser)"
+                f"move or copy it to {dest} (or extract chromium-{OS_TAG} inside the agent folder)")
+    return (f"Chromium not installed (expected in {dest}: extract chromium-{OS_TAG} inside the agent "
+            "folder, or install --with-browser)")
 
 
 def browser_driver_problem():
@@ -286,21 +287,44 @@ def _accept_eula(a):
     (BASE / "EULA-ACCEPTED.json").write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
 
 
-def _install_browser(src):
-    """Copy the bundled Chromium into the agent's ms-playwright folder for browser monitors.
+def _chromium_source(src):
+    """The Chromium folder to install from, or None.
+
+    The Chromium package extracts to an ms-playwright folder. Looked for, in order: the folder
+    given (or its ms-playwright subfolder); <agent>/ms-playwright (already extracted in place);
+    ms-playwright next to the agent folder; and the chromium-<os>-x64 folder of packages built
+    before 2.1.0, next to or inside the agent folder.
 
     Args:
-        src: Chromium folder, or empty to look next to the agent package.
+        src: Folder given with --with-browser, or empty.
+
+    Returns:
+        A Path, or None.
     """
-    candidates = [Path(src)] if src else [BASE.parent / f"chromium-{OS_TAG}", BASE / f"chromium-{OS_TAG}"]
-    found = next((c for c in candidates if c.is_dir()), None)
+    if src:
+        given = Path(src)
+        candidates = [given / "ms-playwright", given]
+    else:
+        candidates = [BASE / "ms-playwright", BASE.parent / "ms-playwright",
+                      BASE.parent / f"chromium-{OS_TAG}", BASE / f"chromium-{OS_TAG}"]
+    return next((c for c in candidates if c.is_dir()), None)
+
+
+def _install_browser(src):
+    """Put the bundled Chromium in the agent's ms-playwright folder for browser monitors.
+
+    Args:
+        src: Chromium folder, or empty to look in and next to the agent folder.
+    """
+    found = _chromium_source(src)
     if not found:
-        die("Chromium not found. Extract chromium-" + OS_TAG + " from the bundle next to the agent folder, "
-            "or pass its folder: --with-browser <DIR>")
+        die("Chromium not found. Extract chromium-" + OS_TAG + " from the bundle inside the agent folder "
+            "(it creates ms-playwright), or pass its folder: --with-browser <DIR>")
     dest = BASE / "ms-playwright"
-    if dest.exists():
-        shutil.rmtree(dest)
-    shutil.copytree(found, dest)
+    if found.resolve() != dest.resolve():
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.copytree(found, dest)
     if not IS_WINDOWS:
         for p in dest.rglob("*"):
             if p.is_file() and (p.name in ("chrome", "headless_shell", "chrome_crashpad_handler")
